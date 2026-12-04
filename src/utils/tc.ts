@@ -33,27 +33,25 @@ class TcUtils {
 
   /**
    * 获取当前页面的 TC ID
-   * 优先从选中的(.selected) record 容器提取，其次取第一个可提取到的容器
-   * 未获取到时返回 null
+   * 仅从选中的(.selected) record 容器提取；没有选中时返回 null（取消选中即无 TC_ID）
    */
   getTCID(): string | null {
-    const containers = document.querySelectorAll<HTMLElement>(TC_CONTAINER_SELECTOR)
-    let fallback: string | null = null
+    const e = document.querySelector('button.selected-check');
 
+    if(!e){
+        return null
+    }
+
+    const containers = document.querySelectorAll<HTMLElement>(TC_CONTAINER_SELECTOR)
     // Array.from 包装：项目 tsconfig 未包含 DOM.Iterable，直接 for...of NodeList 会报类型错误
     for (const container of Array.from(containers)) {
       const id = this.extractTCId(container.innerText)
-      if (!id) {
-        continue
-      }
-      // 选中的 record 优先
-      if (container.classList.contains('selected')) {
+      if (id) {
         return id
       }
-      fallback = fallback ?? id
     }
 
-    return fallback
+    return null
   }
 
   /**
@@ -107,13 +105,17 @@ class TcUtils {
     }
 
     const observer = new MutationObserver((mutations) => {
-      // 仅处理与 record 容器相关的变化，避免无关 DOM 变化触发解析
+      // 仅处理与 record 容器 / 选中状态相关的变化，避免无关 DOM 变化触发解析
       const related = mutations.some((mutation) => {
         const target = mutation.target
-        return target instanceof HTMLElement && (
-          target.classList.contains('selected') ||
-          target.classList.contains('record-hierarchy-container')
-        )
+        if (!(target instanceof HTMLElement)) return false
+        // 目标位于 record 容器内（含容器自身）：选中、取消选中、内容变化
+        if (target.closest(TC_CONTAINER_SELECTOR)) return true
+        // 新增选中（selected 落在容器之外的祖先元素上）
+        if (target.classList.contains('selected')) return true
+        // 取消选中后 target 的 class 已不含 selected，需要借助变更前的旧值判断
+        return typeof mutation.oldValue === 'string' &&
+          mutation.oldValue.split(/\s+/).includes('selected')
       })
       if (related) {
         scheduleCheck()
@@ -124,6 +126,7 @@ class TcUtils {
       childList: true,
       subtree: true,
       attributes: true,
+      attributeOldValue: true,
       attributeFilter: ['class', 'data-route', 'href']
     })
 

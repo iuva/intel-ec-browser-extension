@@ -96,19 +96,19 @@ onUnmounted(() => {
 const onRelease = async (item: HostOccupyItem) => {
   const ok = await panel?.confirm({
     title: 'Cancel Test',
-    message: `Cancel test task for "${item.host_name}"? The HOST occupancy will be released.`,
+    message: `Cancel test task for "${item.user_name}"? The HOST occupancy will be released.`,
     confirmText: 'Confirm',
     type: 'warning',
   })
   if (!ok) return
 
-  panel?.showLoading(`Cancelling test on "${item.host_name}"…`)
+  panel?.showLoading(`Cancelling test on "${item.user_name}"…`)
   try {
     await panel?.releaseHost(item)
     panel?.showResult({
       success: true,
       title: 'Test cancelled',
-      message: `Occupancy on "${item.host_name}" has been released.`,
+      message: `Occupancy on "${item.user_name}" has been released.`,
       autoClose: 4000,
     })
     await load()
@@ -126,19 +126,19 @@ const onRelease = async (item: HostOccupyItem) => {
 const onRemote = async (item: HostOccupyItem) => {
   const ok = await panel?.confirm({
     title: 'Connect',
-    message: `Connect to "${item.host_name}" via RealVNC?`,
+    message: `Connect to "${item.user_name}" via RealVNC?`,
     confirmText: 'Connect',
     type: 'info',
   })
   if (!ok) return
 
-  panel?.showLoading(`Connecting to "${item.host_name}"…`)
+  panel?.showLoading(`Connecting to "${item.user_name}"…`)
   try {
-    await panel?.connectHost({ hostId: item.host_id, hostRecId: item.host_rec_id, host: item.host_name })
+    await panel?.connectHost({ hostId: item.host_id, hostRecId: item.host_rec_id, host: item.user_name })
     panel?.showResult({
       success: true,
       title: 'VNC connected',
-      message: `RealVNC is connecting to "${item.host_name}".`,
+      message: `RealVNC is connecting to "${item.user_name}".`,
       autoClose: 4000,
     })
   } catch (e) {
@@ -178,7 +178,7 @@ const onRemote = async (item: HostOccupyItem) => {
           <div class="card-body">
             <div class="card-field">
               <span class="card-field-label">Host Name</span>
-              <span class="card-field-value">{{ item.host_name }}</span>
+              <span class="card-field-value">{{ item.user_name }}</span>
             </div>
             <div class="card-field">
               <span class="card-field-label">Used Time</span>
@@ -190,7 +190,7 @@ const onRemote = async (item: HostOccupyItem) => {
             </div>
             <div class="card-field">
               <span class="card-field-label">Occupy Dur</span>
-              <span class="card-field-value is-warning">{{ item.occupy_duration || '--' }}</span>
+              <span class="card-field-value is-warning">{{ item.occupier || '--' }}</span>
             </div>
           </div>
           <div class="card-footer">

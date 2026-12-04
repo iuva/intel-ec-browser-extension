@@ -1,144 +1,85 @@
-# Chrome浏览器扩展安装程序
+# Chrome 浏览器扩展安装程序
 
-基于Python + Tkinter的图形化安装向导，使用PyInstaller打包为独立的exe文件。
+基于 Python + Tkinter 的图形化安装向导，使用 PyInstaller 打包为单文件 exe。
 
-## 功能特性
+## 功能
 
-- ✅ **管理员权限验证** - 自动检测并提示以管理员身份运行
-- ✅ **智能安装/更新** - 检测已安装版本，支持更新流程
-- ✅ **注册表配置** - 自动配置Chrome原生消息传递
-- ✅ **图文引导界面** - 5步骤详细安装引导
-- ✅ **现代化UI** - 基于Tkinter的图形界面
-- ✅ **一键打包** - 使用PyInstaller打包为独立exe
+- 管理员权限校验（`ctypes.windll.shell32.IsUserAnAdmin`，非 Windows 平台默认放行）
+- 全新安装 / 更新安装自动识别（`C:\ec-chrome-extension\native-host\com.realvnc.vncviewer.json` 存在即视为更新）
+- 将 `../dist` 的内容（含 `native-host/`）复制到 `C:\ec-chrome-extension`，并写入注册表
+- 7 步向导：欢迎 → 文件安装 → 开启开发者模式 → 加载扩展 → 复制扩展 ID → 输入扩展 ID → 刷新/完成（更新模式为 Refresh，全新安装为 Apply 并重启浏览器）
+- 更新模式下跳过第 3–6 步，第 2 步后直接进入刷新扩展
+- PyInstaller splash 启动画面，主窗口就绪后关闭
 
-## 安装步骤引导
-
-安装程序包含以下引导步骤：
-
-1. **开启开发者模式** - 指导用户开启Chrome开发者模式
-2. **加载扩展** - 指导用户选择安装目录加载扩展
-3. **复制扩展ID** - 指导用户复制扩展ID用于配置
-4. **输入扩展ID** - 用户输入复制的扩展ID
-5. **刷新扩展** - 指导用户刷新扩展完成安装
-
-## 项目结构
+## 目录结构
 
 ```
 installer-python/
-├── main.py              # 主安装程序
-├── build.py             # 打包脚本
-├── requirements.txt     # Python依赖
-├── README.md           # 说明文档
-├── icon.ico            # 程序图标（可选）
-├── output/             # 输出目录（构建后生成）
-│   └── ec-chrome-extension-installer.exe
-├── build/              # 构建临时文件（构建时生成）
-└── temp/               # 临时资源文件（构建时生成）
+├── main.py              # 安装器主程序（Tkinter GUI + 安装逻辑）
+├── build.py             # 打包脚本（调用 pnpm/npm 构建扩展 + PyInstaller）
+├── installer.spec       # 备用 PyInstaller 配置（依赖 icon.ico、../public，当前未使用）
+├── install.bat          # 管理员权限检查后启动同目录 exe（由 build.py 生成）
+├── requirements.txt     # Python 依赖（pyinstaller>=5.0、pillow>=8.0）
+├── splash.png           # 启动画面
+├── icon/
+│   └── multi_size.ico   # 程序图标（16/32/48/96/128）
+├── setp/
+│   ├── 1.png ~ 5.png    # 安装引导步骤截图
+├── docs/                # 文档
+├── output/              # 打包输出：ec-chrome-extension-installer.exe
+└── temp/、build/        # 打包过程中的临时目录（build.py 结束会清理）
 ```
 
-## 构建说明
+## 构建
 
 ### 环境要求
 
-- Python 3.6+
-- PyInstaller 5.0+
+- Windows（注册表操作依赖 `winreg`）
+- Python 3.6+（建议 3.9+）
+- PyInstaller 5.0+、Pillow 8.0+
+- Node.js + pnpm（或 npm），用于先构建扩展
 
-### 构建步骤
+### 步骤
 
-1. **安装依赖**
-   ```bash
-   pip install -r requirements.txt
-   ```
+```bash
+cd installer-python
+pip install -r requirements.txt
+python build.py
+```
 
-2. **构建安装程序**
-   ```bash
-   python build.py
-   ```
+`build.py` 会：
 
-3. **运行安装程序**
-   - 右键点击 `install.bat` → 以管理员身份运行
-   - 或直接运行 `output/ec-chrome-extension-installer.exe`
+1. 校验 Python 版本与 PyInstaller（缺失时尝试 `pip install pyinstaller`）；
+2. 在项目根目录执行 `pnpm run build:chrome`（无 pnpm 时回退 `npm run build:chrome`）；
+3. 复制 `../dist` 到 `temp/`，准备 `setp/`、`splash.png` 资源；
+4. 执行 PyInstaller：`--onefile --windowed --splash`，`--add-data` 包含 `dist`、`../public`、`setp`、`splash.png`，图标为 `icon/multi_size.ico`，输出到 `output/`；
+5. 生成 `install.bat`，清理 `temp/` 与 `build/`。
 
-### 构建选项
+> `pip install -r requirements.txt` 中的 `tkinter` 行是标准库备注，可忽略安装提示；`pathlib2` 仅用于 Python < 3.4。
 
-可以在 `build.py` 中修改以下配置：
+## 运行
 
-- `name`: 输出文件名
-- `onefile`: 是否打包为单个exe文件
-- `console`: 是否显示控制台窗口
-- `icon`: 程序图标文件路径
-- `add_data`: 包含的额外资源文件
+- 推荐：右键 `output/ec-chrome-extension-installer.exe` → 以管理员身份运行。
+- `install.bat` 会在当前目录查找 `ec-chrome-extension-installer.exe`；如需使用，请复制到 `output/` 与 exe 同目录。
 
-## 安装流程
+## 安装行为
 
-### 全新安装
-1. 验证管理员权限
-2. 解压文件到 `C:\ec-chrome-extension`
-3. 配置注册表
-4. 显示5步骤图文引导
-5. 完成安装
-
-### 更新安装
-1. 验证管理员权限
-2. 检测已安装版本
-3. 更新非native-host文件（避免覆盖扩展ID）
-4. 显示刷新引导
-5. 完成更新
-
-## 技术实现
-
-### 管理员权限检测
-使用Windows注册表写入测试来验证管理员权限。
-
-### 文件管理
-- 使用 `shutil` 模块进行文件复制
-- 更新模式时跳过 `native-host` 目录
-- 自动创建必要的目录结构
-
-### 注册表操作
-- 配置Chrome原生消息传递主机
-- 记录安装信息到注册表
-- 使用 `winreg` 模块进行安全的注册表操作
-
-### GUI界面
-- 基于Tkinter的现代化界面
-- 多步骤向导式设计
-- 实时进度显示
-- 响应式按钮控制
+- 固定安装路径：`C:\ec-chrome-extension`（全新安装前会清空该目录；`dist` 内容直接铺在根目录，`manifest.json` 位于根下）
+- 注册表：
+  - `HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer` → 配置文件绝对路径
+  - `HKLM\SOFTWARE\ECChromeExtension` → `InstallPath`、`Version`
+- 扩展 ID：第 6 步将用户输入的 ID 替换配置文件中的 `${EXTENSION_ID}`；更新模式保留原文件内容并回写
 
 ## 注意事项
 
-1. **管理员权限** - 安装程序必须使用管理员权限运行
-2. **Chrome浏览器** - 需要安装Chrome浏览器
-3. **文件路径** - 安装路径固定为 `C:\ec-chrome-extension`
-4. **扩展ID** - 更新安装不会覆盖现有的扩展ID
-5. **兼容性** - 支持Windows 7/8/10/11
+1. 必须以管理员权限运行，否则注册表写入失败。
+2. 安装器当前仅注册 Chrome 的 native messaging 主机；Edge/Firefox 可用 `native-host/register_native_host.bat` 单独注册。
+3. 本机需安装 RealVNC Viewer，native host 才能成功调起。
+4. `installer.spec` 不是主构建入口，若使用需先提供 `icon.ico` 与 `../public`。
 
 ## 故障排除
 
-### 构建问题
-- 确保Python版本 >= 3.6
-- 确保已安装PyInstaller
-- 检查dist目录是否存在
-
-### 运行问题
-- 以管理员身份运行
-- 确保Chrome浏览器已安装
-- 检查杀毒软件是否阻止了安装
-
-### 安装问题
-- 如果扩展无法加载，检查开发者模式是否开启
-- 如果原生消息传递失败，检查扩展ID是否正确
-- 重启Chrome浏览器可能解决某些问题
-
-## 更新日志
-
-### v1.0.0
-- 初始版本发布
-- 实现基本安装功能
-- 添加图文引导界面
-- 支持安装/更新模式
-
-## 许可证
-
-本项目基于MIT许可证开源。
+- **构建失败**：确认项目根目录 `dist` 存在、pnpm/npm 可用、PyInstaller 已安装。
+- **启动慢**：单文件 exe 首次启动需解压，属正常现象。
+- **扩展未加载**：检查 `chrome://extensions` 开发者模式与 `C:\ec-chrome-extension\manifest.json`、`native-host/` 完整性。
+- **VNC 无法调起**：检查扩展 ID 是否正确写入 native host 配置，以及 RealVNC Viewer 安装路径。

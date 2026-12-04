@@ -1,6 +1,6 @@
 <!-- tabTest.vue -->
 <script setup lang="ts">
-import { computed, inject, onUnmounted, ref, watch } from 'vue'
+import { inject, onUnmounted, ref, watch } from 'vue'
 import StateCard from './stateCard.vue'
 import {
   PANEL_API_KEY,
@@ -10,18 +10,19 @@ import {
   type PanelApi,
   type PanelVisibilityApi,
 } from './context'
-import { imgSearchAvatar, imgTcNotDetected, imgNoUser, imgTimeout, imgNoMatch } from './images'
+import { imgSearchAvatar, imgTcNotDetected, imgTimeout, imgNoMatch } from './images'
+import { checkVncInstalled } from '/@/utils/vnc'
 
 /**
  * 「Let's Test」页签（原型 data-tab="available"）状态机：
  * idle 等待选中 TC_ID → selected 加载成功 / loading 加载中 / timeout 加载失败 / no-match 无匹配
- * → tc-not-detected TC_ID 未检测到 / no-user 用户信息获取失败。
+ * → tc-not-detected TC_ID 未检测到。
  *
  * 入参：
  * - tcId 当前选中的 TC_ID（由面板外壳在可见时下发）；非空即加载对应 HOST 列表
  *
  * 回调事件：
- * - user-hint 顶栏用户文案联动（idle/no-user 态提示，其余态回传 null 还原用户邮箱）
+ * - user-hint 顶栏用户文案联动（idle 态提示，其余态回传 null 还原用户邮箱）
  *
  * 数据来源：getAvailableList（游标分页 + 滚动到底自动加载）。
  */
@@ -31,8 +32,11 @@ const PAGE_SIZE = 50
 
 const props = withDefaults(defineProps<{
   tcId?: string | null
+  /** 当前登录用户邮箱（判断 Running HOST 的占用者是否为自己） */
+  userEmail?: string
 }>(), {
   tcId: null,
+  userEmail: '',
 })
 
 const emit = defineEmits<{
@@ -43,7 +47,7 @@ const panel = inject<PanelApi | null>(PANEL_API_KEY, null)
 /** 面板可见性（Main.vue provide）；未提供时静默不生效 */
 const panelVisibility = inject<PanelVisibilityApi | null>(PANEL_VISIBILITY_KEY, null)
 
-type TestState = 'idle' | 'selected' | 'loading' | 'timeout' | 'no-match' | 'tc-not-detected' | 'no-user'
+type TestState = 'idle' | 'selected' | 'loading' | 'timeout' | 'no-match' | 'tc-not-detected'
 
 const state = ref<TestState>('idle')
 const selectedTcId = ref<string | null>(null)
@@ -62,9 +66,9 @@ let requestSeq = 0
 /** 搜索条件（原型 hostQuery） */
 const searchName = ref('')
 const searchStatus = ref<'all' | TestHostItem['status']>('all')
-/** 搜索刷新中的 loading（仅列表区域，demoState 不变） */
-const searching = ref(false)
-let searchTimer = 0
+/** 已生效的搜索条件：点击 Search / 回车后才提交给接口（输入框修改不影响已加载结果） */
+const appliedName = ref('')
+const appliedStatus = ref<'all' | TestHostItem['status']>('all')
 
 const STATUS_OPTIONS: Array<{ value: 'all' | TestHostItem['status']; label: string }> = [
   { value: 'all', label: 'All' },
@@ -74,14 +78,10 @@ const STATUS_OPTIONS: Array<{ value: 'all' | TestHostItem['status']; label: stri
   { value: 'Offline', label: 'Offline' },
 ]
 
-/** 过滤后的 HOST 列表（原型 getFilteredHosts） */
-const filteredHosts = computed(() => {
-  const kw = searchName.value.trim().toLowerCase()
-  return hosts.value.filter((h) => {
-    const nameOk = !kw || h.host_name.toLowerCase().includes(kw)
-    const statusOk = searchStatus.value === 'all' || h.status === searchStatus.value
-    return nameOk && statusOk
-  })
+/** 搜索条件 → 接口入参（hostname 为空、status 为 all 时不传） */
+const searchParams = () => ({
+  hostname: appliedName.value || undefined,
+  status: appliedStatus.value === 'all' ? undefined : appliedStatus.value,
 })
 
 const setUserHint = (hint: string | null) => emit('user-hint', hint)
@@ -89,14 +89,35 @@ const setUserHint = (hint: string | null) => emit('user-hint', hint)
 /** 原型 setDemoState：状态切换与顶栏提示（TC_ID 由入参驱动） */
 const setState = (next: TestState) => {
   state.value = next
-  setUserHint(next === 'no-user'
-    ? 'User info unreadable · click to Retry'
-    : next === 'idle'
-      ? 'Loading user info …'
-      : null)
+  setUserHint(next === 'idle' ? 'Loading user info …' : null)
 }
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e || 'Unknown error'))
+
+/** Running 且占用者是自己时才展示 Remote（occupier 为占用者邮箱） */
+const canRemote = (host: TestHostItem): boolean => {
+  const self = props.userEmail.trim().toLowerCase()
+  return host.status === 'Running' && !!self && host.occupier?.trim().toLowerCase() === self
+}
+
+/**
+ * 拉起 RealVNC 前先经 native host 确认本机已安装 Viewer；
+ * 未安装/本地组件不可用时直接提示，避免先占用 HOST 再失败。
+ */
+const ensureVncInstalled = async (): Promise<boolean> => {
+  const availability = await checkVncInstalled()
+  if (availability.available) return true
+  const viewerMissing = availability.reason === 'viewer-not-found'
+  panel?.showResult({
+    success: false,
+    title: viewerMissing ? 'RealVNC Viewer not installed' : 'RealVNC native host unavailable',
+    message: viewerMissing
+      ? 'VNC Viewer was not found on this machine. Install RealVNC Viewer, then retry.'
+      : 'The RealVNC native host is not available. Run the extension installer / native host setup, then retry.',
+    actions: [{ text: 'Close', action: 'close', style: 'cancel' }],
+  })
+  return false
+}
 
 /** 按 TC_ID 加载 HOST 列表：首屏重置并并行拉取独立 stats 接口 */
 const loadHostList = async (tcId: string) => {
@@ -113,7 +134,7 @@ const loadHostList = async (tcId: string) => {
   try {
     // 列表 + 统计并行请求（统计接口独立于分页）
     const [page, statsRaw] = await Promise.all([
-      panel?.fetchAvailableHosts({ tcId, pageSize: PAGE_SIZE }),
+      panel?.fetchAvailableHosts({ tcId, pageSize: PAGE_SIZE, ...searchParams() }),
       panel?.fetchHostStats({ tcId }),
     ])
     if (!page) throw new Error('Panel API unavailable')
@@ -151,6 +172,7 @@ const loadMore = async () => {
       tcId: selectedTcId.value,
       lastId: lastId.value ?? undefined,
       pageSize: PAGE_SIZE,
+      ...searchParams(),
     })
     if (!page) throw new Error('Panel API unavailable')
     if (seq !== requestSeq) return
@@ -183,7 +205,6 @@ watch(() => props.tcId, (tcId) => {
 
 onUnmounted(() => {
   requestSeq++
-  window.clearTimeout(searchTimer)
 })
 
 const retryLoad = () => {
@@ -201,24 +222,22 @@ const retrySearchTc = () => {
   }
   setState('idle')
 }
-const retryUser = () => setState('idle')
 
-/** 搜索（原型 applyQuery）：列表区域 loading 1.5s 后刷新结果 */
+/** 搜索：提交当前条件（hostname + status），按 TC_ID 重新拉取第一页 */
 const applyQuery = () => {
-  window.clearTimeout(searchTimer)
-  searching.value = true
-  searchTimer = window.setTimeout(() => {
-    searching.value = false
-  }, 1500)
+  if (!props.tcId) return
+  appliedName.value = searchName.value.trim()
+  appliedStatus.value = searchStatus.value
+  void loadHostList(props.tcId)
 }
 
 /** 重新打开面板或取消 TC_ID 时恢复原始列表：清空搜索条件、分页、列表与统计 */
 function resetForReopen() {
   requestSeq++
-  window.clearTimeout(searchTimer)
-  searching.value = false
   searchName.value = ''
   searchStatus.value = 'all'
+  appliedName.value = ''
+  appliedStatus.value = 'all'
   hosts.value = []
   total.value = 0
   lastId.value = null
@@ -238,8 +257,6 @@ watch(
     if (visible === undefined) return
     if (!visible) {
       requestSeq++
-      window.clearTimeout(searchTimer)
-      searching.value = false
       return
     }
     resetForReopen()
@@ -253,26 +270,28 @@ watch(
 
 /** Start Test：确认后建立连接并拉起 RealVNC，成功后刷新列表 */
 const onStartTest = async (host: TestHostItem) => {
+  if (!(await ensureVncInstalled())) return
+
   const ok = await panel?.confirm({
     title: 'Start Test',
-    message: `Start test on "${host.host_name}"? It will be occupied for the current test task.`,
+    message: `Start test on "${host.user_name}"? It will be occupied for the current test task.`,
     confirmText: 'Start',
     type: 'info',
   })
   if (!ok) return
 
-  panel?.showLoading(`Starting test on "${host.host_name}"…`)
+  panel?.showLoading(`Starting test on "${host.user_name}"…`)
   try {
     await panel?.connectHost({
       hostId: host.host_id,
       hostRecId: host.host_rec_id,
-      host: host.host_name,
+      host: host.user_name,
       tcId: selectedTcId.value,
     })
     panel?.showResult({
       success: true,
       title: 'Test started',
-      message: `RealVNC is connecting to "${host.host_name}".`,
+      message: `RealVNC is connecting to "${host.user_name}".`,
       autoClose: 4000,
     })
     if (selectedTcId.value) await loadHostList(selectedTcId.value)
@@ -282,32 +301,38 @@ const onStartTest = async (host: TestHostItem) => {
       title: 'Start test failed',
       message: errorMessage(e),
       actions: [{ text: 'Close', action: 'close', style: 'cancel' }],
+      // 点击 Close 关闭失败浮层后刷新列表
+      onAction() {
+        if (selectedTcId.value) void loadHostList(selectedTcId.value)
+      },
     })
   }
 }
 
 /** Remote：确认后建立连接并拉起 RealVNC */
 const onRemote = async (host: TestHostItem) => {
+  if (!(await ensureVncInstalled())) return
+
   const ok = await panel?.confirm({
     title: 'Connect',
-    message: `Connect to "${host.host_name}" via RealVNC?`,
+    message: `Connect to "${host.user_name}" via RealVNC?`,
     confirmText: 'Connect',
     type: 'info',
   })
   if (!ok) return
 
-  panel?.showLoading(`Connecting to "${host.host_name}"…`)
+  panel?.showLoading(`Connecting to "${host.user_name}"…`)
   try {
     await panel?.connectHost({
       hostId: host.host_id,
       hostRecId: host.host_rec_id,
-      host: host.host_name,
+      host: host.user_name,
       tcId: selectedTcId.value,
     })
     panel?.showResult({
       success: true,
       title: 'VNC connected',
-      message: `RealVNC is connecting to "${host.host_name}".`,
+      message: `RealVNC is connecting to "${host.user_name}".`,
       autoClose: 4000,
     })
     if (selectedTcId.value) await loadHostList(selectedTcId.value)
@@ -350,18 +375,6 @@ defineExpose({
         :img="imgTcNotDetected"
         title="TC not detected"
         reason="No checked TC_ID found. Refresh to re-check, or switch to [Query] to find HOSTs"
-        btn-text="Retry"
-        @action="retrySearchTc"
-      />
-
-      <!-- 状态7：用户信息获取失败 -->
-      <StateCard
-        v-else-if="state === 'no-user'"
-        :img="imgNoUser"
-        title="Could not get user info"
-        reason="Auth API (POST /api/v1/host/hosts/available) failed, or no user info from PHOENIX"
-        btn-text="Retry"
-        @action="retryUser"
       />
 
       <!-- 已选中 TC_ID：banner + 搜索区 + 列表（状态2/3/4/5 共用布局） -->
@@ -370,7 +383,7 @@ defineExpose({
           <div class="test-tcid-text">
             Selected TC_ID: <span class="tcid-highlight">{{ selectedTcId }}</span>
           </div>
-          <div v-if="state === 'selected'" class="test-tcid-stats">
+          <div v-if="state === 'selected' || state === 'no-match'" class="test-tcid-stats">
             <div class="test-tcid-stat-item">
               <span class="test-tcid-stat-dot is-free"></span>
               <span class="test-tcid-stat-label">FREE</span>
@@ -431,8 +444,8 @@ defineExpose({
             reason="No available HOST under this TC_ID matches"
           />
 
-          <!-- 列表 loading（demoState=loading 或搜索刷新中） -->
-          <div v-else-if="state === 'loading' || searching" class="test-loading-spinner">
+          <!-- 列表 loading（首屏 / 搜索重新加载） -->
+          <div v-else-if="state === 'loading'" class="test-loading-spinner">
             <div class="spinner-ring"></div>
             <div class="test-loading-text">Loading HOST list…</div>
           </div>
@@ -440,13 +453,13 @@ defineExpose({
           <!-- 状态3：HOST 列表 -->
           <template v-else>
             <StateCard
-              v-if="filteredHosts.length === 0"
+              v-if="hosts.length === 0"
               :img="imgNoMatch"
               title="No matching HOST"
               reason="No available HOST under this TC_ID matches"
             />
             <div
-              v-for="host in filteredHosts"
+              v-for="host in hosts"
               :key="host.host_rec_id"
               class="test-host-card"
             >
@@ -468,8 +481,8 @@ defineExpose({
                   <span class="test-host-field-value">{{ host.occupy_duration || '--' }}</span>
                 </div>
               </div>
-              <!-- Running：Remote 按钮 -->
-              <div v-if="host.status === 'Running'" class="test-host-footer">
+              <!-- Running 且占用者是自己：Remote 按钮 -->
+              <div v-if="canRemote(host)" class="test-host-footer">
                 <button type="button" class="btn-remote" @click="onRemote(host)">Remote</button>
               </div>
               <!-- Free/Offline：Start Test 按钮（Offline 禁用） -->
@@ -486,7 +499,7 @@ defineExpose({
                 >Start Test</button>
               </div>
             </div>
-            <div v-if="filteredHosts.length > 0 && (loadingMore || !hasMore)" class="list-footer">
+            <div v-if="hosts.length > 0 && (loadingMore || !hasMore)" class="list-footer">
               <template v-if="loadingMore">
                 <span class="footer-spinner"></span>
                 <span>Loading more…</span>

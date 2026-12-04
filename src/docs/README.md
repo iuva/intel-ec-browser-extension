@@ -1,64 +1,29 @@
-# CPU 测试浏览器扩展 - 源代码目录结构说明
+# src/docs 文档说明
 
-## 目录概述
+本目录描述 `src/` 的当前实现状态，入口见 [index.md](index.md)。
 
-`src` 目录包含了浏览器扩展的所有源代码文件，采用模块化设计，便于维护和扩展。
+## 文档列表
 
-## 目录结构说明
+| 文档 | 内容 |
+|------|------|
+| [README.md](README.md) | 本说明 |
+| [index.md](index.md) | 文档索引、架构与数据流 |
+| [api.md](api.md) | `api/auth.ts`、`api/host.ts` 的接口与类型 |
+| [components.md](components.md) | 悬浮按钮、Copilot 面板外壳、三个页签、状态卡、图片入口 |
+| [entity.md](entity.md) | 类型定义分布（`entity/` 已移除） |
+| [utils.md](utils.md) | http / notification / modal / tc / vnc |
+| [pages.md](pages.md) | Main.vue（组合根）与 Popup.vue |
+| [important-files.md](important-files.md) | background / content / manifest / popup / 构建配置 |
 
-### 📁 api/
-**API 接口模块**
-- 包含与后端服务通信的 API 接口定义
-- 提供统一的 HTTP 请求封装
+## 阅读顺序建议
 
-### 📁 components/
-**Vue 组件模块**
-- 包含所有可复用的 Vue 组件
-- 采用组件化设计，提高代码复用性
+1. 先看 [index.md](index.md) 了解整体架构与调用链；
+2. 再看 [pages.md](pages.md) 与 [components.md](components.md) 理解界面与状态；
+3. 接口细节查 [api.md](api.md)，通用能力查 [utils.md](utils.md)；
+4. 扩展清单、后台与内容脚本查 [important-files.md](important-files.md)。
 
-### 📁 entity/
-**数据实体模块**
-- 定义 TypeScript 接口和数据类型
-- 提供统一的数据模型定义
+## 维护规则
 
-### 📁 img/
-**图片资源模块**
-- 存储扩展使用的图片资源
-- 包括图标、加载动画等
-
-### 📁 pages/
-**页面模块**
-- 包含扩展的各个页面组件
-- 如弹出窗口页面等
-
-### 📁 utils/
-**工具函数模块**
-- 提供通用的工具函数和工具类
-- 包括 HTTP 请求封装、通知工具等
-
-### 📄 根目录文件
-- **background.ts** - 后台脚本，处理跨域请求和 VNC 连接
-- **content.ts** - 内容脚本，在网页中注入 Vue 应用
-- **manifest.json** - 扩展配置文件
-- **popup.html** - 弹出窗口 HTML 模板
-- **popup.ts** - 弹出窗口 TypeScript 逻辑
-- **vite-env.d.ts** - TypeScript 环境类型定义
-
-## 开发规范
-
-1. **模块化设计**：每个目录都有明确的职责分工
-2. **类型安全**：使用 TypeScript 确保类型安全
-3. **响应式设计**：支持不同尺寸的浏览器窗口
-4. **跨浏览器兼容**：兼容 Chrome、Firefox、Edge 等主流浏览器
-
-## 扩展功能
-
-- ✅ VNC 远程连接管理
-- ✅ 主机列表展示和操作
-- ✅ 用户认证和授权
-- ✅ 实时通知系统
-- ✅ 跨域请求处理
-
----
-
-*最后更新时间：{当前日期}*
+- 代码变更时同步更新对应文档；删除文件时同步删除或改写相关章节。
+- 后端字段契约以 `src/api/host.ts` 的类型为准。
+- `.trae/documents/` 下为历史实施方案记录，仅用于追溯设计过程，不代表当前代码；最新实现以本目录文档与代码为准。

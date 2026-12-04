@@ -1,115 +1,80 @@
-# RealVNC 原生主机注册说明
+# RealVNC Native Messaging Host
 
-## 📋 概述
+本目录提供浏览器扩展与 RealVNC Viewer 之间的 native messaging host。扩展通过 `browser.runtime.connectNative('com.realvnc.vncviewer')` 发送消息，host 负责写入 `.svn` 连接文件并启动 RealVNC Viewer。
 
-本目录包含用于浏览器扩展与RealVNC Viewer通信的原生主机组件。通过注册原生主机，浏览器扩展可以安全地启动RealVNC Viewer来建立VNC连接。
-
-## 📁 文件说明
+## 文件说明
 
 | 文件 | 说明 |
 |------|------|
-| `com.realvnc.vncviewer.json` | 原生主机配置文件 |
-| `realvnc_launcher.bat` | Windows批处理启动器 |
-| `realvnc_launcher.py` | Python主脚本（跨平台） |
-| `realvnc_launcher.sh` | Linux/macOS启动脚本 |
-| `register_native_host.bat` | **一键注册脚本（推荐）** |
-| `unregister_native_host.bat` | 卸载脚本 |
+| `com.realvnc.vncviewer.json` | Native messaging 配置：`path` 为 `realvnc_launcher.bat`，`allowed_origins` 含 `chrome-extension://${EXTENSION_ID}/` |
+| `realvnc_launcher.bat` | Windows 启动器：优先使用 `../python-portable/python.exe`，其次 `C:\Python39/38/37`，最后回退 PATH 中的 `python` / `python3`，执行 `realvnc_launcher.py` |
+| `realvnc_launcher.py` | Host 主程序：native messaging 协议、动作分发、日志 |
+| `realvnc_launcher.sh` | Linux/macOS 启动脚本 |
+| `register_native_host.bat` | 一键注册到 Chrome / Chromium / Edge（检测到 Mozilla 时也注册 Firefox），需管理员权限 |
+| `unregister_native_host.bat` | 清理各浏览器注册项 |
 
-## 🚀 快速开始
+## 支持的动作
 
-### 方法一：一键注册（推荐）
+| action | 入参 | 返回 |
+|--------|------|------|
+| `launch` | `connectionFile`、`svnContent`、可选 `vncPath` | 写入 `.svn`（相对路径按脚本目录解析）并启动 RealVNC；成功 `{ success: true, message }` |
+| `ping` | 无 | `{ success: true, message: 'pong', version: '1.0.0', platform }` |
+| `check_vnc` | 无 | `{ success: bool, vnc_path, platform }`（检查默认安装路径） |
 
-1. **右键点击** `register_native_host.bat`
-2. 选择 **"以管理员身份运行"**
-3. 按照提示完成注册
-4. 脚本会自动注册到所有支持的浏览器
+- 日志文件：`~/realvnc_launcher.log`
+- 默认 VNC 路径：
+  - Windows：`C:\Program Files\RealVNC\VNC Viewer\vncviewer.exe`、`C:\Program Files (x86)\...`、`%LOCALAPPDATA%\RealVNC\VNC Viewer\vncviewer.exe`
+  - macOS：`/Applications/VNC Viewer.app/Contents/MacOS/vncviewer`
+  - Linux：`/usr/bin/vncviewer`、`/usr/local/bin/vncviewer`、`/opt/VNC/bin/vncviewer`
 
-### 方法二：手动注册
+## 注册
 
-如果需要手动注册，可以按以下步骤操作：
+### 推荐：安装器自动注册
 
-1. 打开注册表编辑器（regedit）
-2. 导航到相应的注册表路径：
-   - **Chrome**: `HKEY_LOCAL_MACHINE\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer`
-   - **Edge**: `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Edge\NativeMessagingHosts\com.realvnc.vncviewer`
-   - **Firefox**: `HKEY_LOCAL_MACHINE\SOFTWARE\Mozilla\NativeMessagingHosts\com.realvnc.vncviewer`
-3. 设置默认值为配置文件的完整路径：
-   ```
-   F:\sourcePc\cpu-test-browser-extension\native-host\com.realvnc.vncviewer.json
-   ```
+运行 `installer-python/output/ec-chrome-extension-installer.exe`（管理员），安装器会：
 
-## 🔧 系统要求
+- 复制本目录到 `C:\ec-chrome-extension\native-host`
+- 将 `com.realvnc.vncviewer.json` 中的 `${EXTENSION_ID}` 替换为真实扩展 ID
+- 写入 `HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer`
 
-- **操作系统**: Windows 7/8/10/11
-- **Python**: 3.7 或更高版本（必须安装）
-- **RealVNC Viewer**: 必须安装
-- **浏览器**: Chrome/Edge/Firefox 最新版本
+### 一键注册脚本
 
-## 📝 注册脚本功能
+1. 右键 `register_native_host.bat` → 以管理员身份运行；
+2. 脚本检查 `com.realvnc.vncviewer.json` 与 `realvnc_launcher.bat` 是否存在，并注册：
+   - `HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer`
+   - `HKLM\SOFTWARE\Chromium\NativeMessagingHosts\com.realvnc.vncviewer`
+   - `HKLM\SOFTWARE\Microsoft\Edge\NativeMessagingHosts\com.realvnc.vncviewer`
+   - `HKLM\SOFTWARE\Mozilla\NativeMessagingHosts\com.realvnc.vncviewer`（检测到 Firefox 时）
 
-### 注册脚本 (`register_native_host.bat`)
-- ✅ 自动检测管理员权限
-- ✅ 验证必要文件存在
-- ✅ 自动更新配置文件路径
-- ✅ 注册到所有支持的浏览器
-- ✅ 提供详细的注册结果反馈
+> 注意：脚本不会自动替换 `${EXTENSION_ID}`。手动注册前请先编辑 `com.realvnc.vncviewer.json` 填入真实扩展 ID，或使用安装器流程。
 
-### 卸载脚本 (`unregister_native_host.bat`)
-- ✅ 清理所有浏览器注册项
-- ✅ 保留配置文件供后续使用
-- ✅ 提供卸载状态反馈
+### 手动注册
 
-## 🛠️ 故障排除
+将以下注册表默认值设为配置文件的完整路径：
 
-### 常见问题
+```
+HKEY_LOCAL_MACHINE\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Edge\NativeMessagingHosts\com.realvnc.vncviewer
+HKEY_LOCAL_MACHINE\SOFTWARE\Mozilla\NativeMessagingHosts\com.realvnc.vncviewer
+```
 
-1. **权限错误**
-   - 确保以管理员身份运行脚本
-   - 检查用户账户控制(UAC)设置
+## 环境要求
 
-2. **注册失败**
-   - 检查Python是否已安装并添加到PATH
-   - 验证RealVNC Viewer是否安装
-   - 确认配置文件路径正确
+- Windows（bat 启动器）/ macOS / Linux（sh 启动器）
+- Python 3.7+（或随扩展提供的 `python-portable`）
+- RealVNC Viewer
 
-3. **浏览器无法连接**
-   - 重启浏览器
-   - 检查浏览器是否支持原生消息传递
-   - 查看浏览器控制台错误信息
+## 验证
 
-### 验证注册
+```powershell
+reg query "HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer"
+```
 
-注册完成后，可以通过以下方式验证：
+然后在扩展弹窗点击「测试VNC连接」，或在 HSDES 页面执行 Remote / Start Test。
 
-1. **检查注册表**：
-   ```cmd
-   reg query "HKEY_LOCAL_MACHINE\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer"
-   ```
+## 故障排除
 
-2. **测试连接**：
-   - 打开浏览器扩展
-   - 尝试建立VNC连接
-   - 查看是否成功启动RealVNC Viewer
-
-## 🔄 更新和维护
-
-### 更新配置
-如果需要更新配置文件，请：
-1. 修改 `com.realvnc.vncviewer.json`
-2. 重新运行注册脚本
-
-### 完全卸载
-如需完全卸载：
-1. 运行 `unregister_native_host.bat`
-2. 手动删除 `native-host` 目录（可选）
-
-## 📞 技术支持
-
-如果遇到问题，请检查：
-- 系统日志中的错误信息
-- 浏览器开发者工具的控制台输出
-- Python脚本的运行日志
-
----
-
-**注意**: 使用前请确保已阅读并理解相关安全注意事项，原生主机功能需要谨慎配置以确保系统安全。
+- **host 未启动**：确认 Python 可用（`realvnc_launcher.bat` 的查找顺序），或 `../python-portable/python.exe` 存在。
+- **扩展无权限**：确认 `allowed_origins` 中的扩展 ID 与实际加载的 ID 一致。
+- **无法启动 Viewer**：检查 RealVNC 安装路径；可在消息中传入 `vncPath` 覆盖默认路径。
+- **查看日志**：`~/realvnc_launcher.log`。

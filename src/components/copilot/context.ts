@@ -14,6 +14,7 @@ export type { HostStatusStats }
 export interface CopilotUserInfo {
   full_name: string
   email: string
+  idsid: string
 }
 
 /** 页签操作 HOST 时使用的标识（release 用 hostId，connect 优先 hostRecId） */
@@ -73,7 +74,15 @@ export interface PanelApi {
   /** 关闭 loading / 结果浮层 */
   hideIndicator(): void
   /** 拉取 Let's Test 可用 HOST（分页：last_id=上一页最后host_id，首屏不传） */
-  fetchAvailableHosts(params: { tcId: string; lastId?: string; pageSize: number }): Promise<AvailableHostPage>
+  fetchAvailableHosts(params: {
+    tcId: string
+    lastId?: string
+    pageSize: number
+    /** HOST 名称搜索；不传表示不过滤 */
+    hostname?: string
+    /** HOST 状态过滤；不传表示全部 */
+    status?: CopilotAvailableHost['status']
+  }): Promise<AvailableHostPage>
   /** 拉取 Let's Test 顶部状态统计（独立接口，与分页解耦） */
   fetchHostStats(params: { tcId: string }): Promise<HostStatsRaw>
   /** 拉取 My HOST 待恢复 HOST（游标分页） */

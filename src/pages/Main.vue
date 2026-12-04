@@ -94,6 +94,8 @@ const userState = ref<0 | 1 | 2>(0)
 const user = ref('')
 /** 登录用户完整信息（下发给 Copilot 页签调用接口） */
 const userInfo = ref<CopilotUserInfo | null>(null)
+/** 用户信息获取失败原因（失败阶段 + 错误详情，展示在面板状态卡） */
+const userError = ref('')
 
 // ===== TC_ID 监听（组件生效后立即开启） =====
 const tcId = ref<string | null>(null)
@@ -112,20 +114,28 @@ const onTcIdChange = (id: string | null) => {
 /** 用户信息请求序号：只接受最后一次请求的结果 */
 let userSeq = 0
 
+/** 归一化异常描述（proxyFetch 的 reject 值可能是 Error / 字符串 / 对象） */
+const errorDetail = (e: unknown) => (e instanceof Error ? e.message : String(e || 'Unknown error'))
+
 /** 获取用户信息：老版逻辑 HSDES 用户 → auth 登录换取 full_name / email；面板识别中/失败态的 Retry 均回调此方法 */
 const loadUserInfo = async () => {
   const seq = ++userSeq
   userState.value = 0
+  userError.value = ''
+  let stage = 'HSDES user API (GET https://hsdes.intel.com/rest/user?expand=personal)'
   try {
     const userRes = await getUserInfo()
+    stage = 'Auth API (POST https://plan.xcopilot.intel.com/api/v1/auth/login)'
     const authRes = await userAuth(userRes.original_user)
+    if (!authRes?.user) throw new Error('no user info in response')
     if (seq !== userSeq) return
-    userInfo.value = { full_name: authRes.user.full_name, email: authRes.user.email }
+    userInfo.value = { full_name: authRes.user.full_name, email: authRes.user.email, idsid: authRes.user.idsid }
     user.value = authRes.user.email || authRes.user.full_name
     userState.value = 2
-  } catch {
+  } catch (e) {
     if (seq !== userSeq) return
     userInfo.value = null
+    userError.value = `${stage} failed: ${errorDetail(e)}`
     userState.value = 1
   }
 }
@@ -162,6 +172,7 @@ onUnmounted(() => {
         :user="user"
         :user-state="userState"
         :user-info="userInfo"
+        :user-error="userError"
         :tc-id="tcId"
         v-model:show="copilotState.show"
         ref="copilotRef"

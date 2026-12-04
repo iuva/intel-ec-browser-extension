@@ -1,224 +1,81 @@
 # 主程序文件说明
 
-## 文件概述
+## main.py
 
-本文档详细说明 `installer-python` 目录下核心程序文件的功能和作用。
+### 类 `InstallerApp`
 
-## 核心文件说明
+| 成员 | 作用 |
+|------|------|
+| `__init__` | 创建 Tk 窗口（800×600，不可缩放）、图标、进度条、状态栏；`install_path = C:\ec-chrome-extension`；`is_update = check_update()`；初始化 7 个步骤 |
+| `steps` | `step_welcome → step_install_files → step_guide_developer_mode → step_guide_load_extension → step_guide_copy_id → step_guide_enter_id → step_guide_refresh`（最后一步按模式渲染：更新模式为 Refresh，全新安装为 Apply） |
+| `check_update()` | 目标目录存在 `native-host/com.realvnc.vncviewer.json` 时视为更新安装 |
+| `animate_progress_to()` | 进度条按 1% 步进刷新 |
+| `set_window_icon()` | 打包环境优先从 `_MEIPASS/icon/multi_size.ico` 加载图标，开发环境回退本地路径 |
+| `extract_files()` | 全新安装先清空目标目录，再将打包内 `dist` 的内容复制到安装目录（`manifest.json` 位于根目录）；返回是否成功 |
+| `setup_registry()` | 写入 Chrome native messaging 主机配置与 `HKLM\SOFTWARE\ECChromeExtension`（`InstallPath`、`Version`） |
+| `step_welcome()` | 显示安装路径提示，按钮文案 “Start Installation” |
+| `step_install_files()` | 显示安装模式；更新模式先读取现有 JSON，安装完成后回写；全新安装保存 JSON 原文供后续替换扩展 ID |
+| `create_guide_step()` | 通用引导步骤：标题 + 可滚动说明 + `setp/<n>.png` 配图 |
+| `step_guide_*()` | 引导步骤：开发者模式（1.png）、加载扩展（2.png）、复制 ID（3.png）、输入 ID（无图）；最后一步按模式渲染——更新模式 Refresh（4.png，含 Reinstall），全新安装 Apply（5.png，重启浏览器） |
+| `replace_extension_id_in_config()` | 将配置中的 `${EXTENSION_ID}` 替换为用户输入值并写回 |
+| `next_step()` | 第 6 步（输入 ID）先执行替换；更新模式下从文件安装直接跳到刷新步骤 |
+| `prev_step()` | 返回上一步 |
+| `run()` | 渲染当前步骤并进入主循环 |
 
-### 🖥️ main.py
-**安装器主程序**
+### 入口与其他函数
 
-**功能描述：**
-- 安装器的图形用户界面程序
-- 实现完整的安装向导流程
-- 处理用户交互和安装逻辑
+- `is_admin()`：Windows 用 `shell32.IsUserAnAdmin` 判断。
+- `show_admin_warning()`：非管理员时弹出警告窗。
+- `main()`：若存在 `pyi_splash`（PyInstaller 启动画面），在主窗口初始化后关闭。
 
-**主要功能模块：**
+## build.py
 
-#### 1. 界面初始化
-```python
-def __init__(self):
-    # 创建主窗口
-    self.root = tk.Tk()
-    self.root.title("Chrome Browser Extension Installer")
-    self.root.geometry("800x600")
-    
-    # 设置窗口图标
-    self.set_window_icon()
-    
-    # 初始化安装路径
-    self.install_path = r"C:\ec-chrome-extension"
-    self.is_update = self.check_update()
-    self.current_step = 0
+| 函数 | 作用 |
+|------|------|
+| `check_pyinstaller()` / `install_pyinstaller()` | 检查并尝试安装 PyInstaller |
+| `build_chrome_extension()` | 在项目根目录执行 `pnpm run build:chrome`（回退 npm） |
+| `prepare_resources()` | 确保 `dist` 存在并复制到 `temp/dist` |
+| `build_installer()` | 组装 PyInstaller 命令并执行，见下 |
+| `create_install_script()` | 生成 `install.bat`（管理员检查 + 启动同目录 exe） |
+| `cleanup()` | 删除 `temp/`、`build/` |
+| `main()` | 校验 Python 版本/PyInstaller → 准备资源 → 打包 → 生成 bat → 清理 |
+
+PyInstaller 参数要点：
+
+```
+--onefile --windowed
+--name ec-chrome-extension-installer
+--add-data <../dist>:dist
+--add-data <../public>:public
+--add-data <setp>:setp
+--add-data <splash.png>:.
+--splash <splash.png>
+--icon icon/multi_size.ico
+--distpath output --workpath build --specpath build --clean
+main.py
 ```
 
-#### 2. 安装步骤管理
-- **步骤1**：欢迎界面和许可协议
-- **步骤2**：安装路径选择
-- **步骤3**：浏览器检测和配置
-- **步骤4**：文件复制和安装
-- **步骤5**：安装完成确认
+## installer.spec
 
-#### 3. 浏览器检测功能
-```python
-def detect_chrome(self):
-    """检测 Chrome 浏览器安装情况"""
-    # 检查注册表中的浏览器路径
-    # 返回浏览器版本和安装路径
-```
+备用的 PyInstaller 配置：以 `Analysis(['main.py'])` 打包，数据包含 `../dist`、`../public`、`icon.ico`，输出 `ec-chrome-extension-installer`。当前仓库未提供 `installer-python/icon.ico` 与 `../public`，因此以 `build.py` 为实际构建入口。
 
-#### 4. 文件操作功能
-```python
-def copy_extension_files(self):
-    """复制扩展文件到目标目录"""
-    # 创建安装目录
-    # 复制扩展文件
-    # 设置文件权限
-```
+## requirements.txt
 
-#### 5. 注册表配置
-```python
-def setup_registry(self):
-    """配置浏览器扩展注册表"""
-    # 写入扩展配置信息
-    # 设置浏览器启动参数
-```
-
-**关键特性：**
-- 支持静默安装模式
-- 提供安装进度显示
-- 包含完整的错误处理
-- 支持安装回滚功能
-
-### 🔨 build.py
-**打包脚本**
-
-**功能描述：**
-- 将 Python 安装器程序打包为 Windows exe 文件
-- 自动化打包流程和依赖管理
-- 生成独立的可执行安装程序
-
-**主要功能：**
-
-#### 1. 环境检查
-```python
-def check_pyinstaller():
-    """检查 PyInstaller 是否已安装"""
-    try:
-        import PyInstaller
-        return True
-    except ImportError:
-        return False
-```
-
-#### 2. 依赖安装
-```python
-def install_pyinstaller():
-    """安装 PyInstaller"""
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "pyinstaller"])
-```
-
-#### 3. 打包执行
-```python
-def build_installer():
-    """执行打包操作"""
-    # 清理旧的输出文件
-    # 执行 PyInstaller 打包命令
-    # 验证生成的可执行文件
-```
-
-**打包配置：**
-- 包含所有必要的依赖库
-- 设置程序图标和版本信息
-- 优化文件大小和启动速度
-- 支持 Windows 系统要求
-
-### 📋 installer.spec
-**PyInstaller 配置文件**
-
-**功能描述：**
-- 定义 PyInstaller 打包的详细配置
-- 控制打包过程中的各种参数
-- 确保生成的可执行文件功能完整
-
-**配置内容：**
-
-#### 1. 程序信息
-```python
-# 程序名称和版本
-name = 'ec-chrome-extension-installer'
-version = '1.0.0'
-```
-
-#### 2. 文件包含
-```python
-# 包含的数据文件
-datas = [
-    ('icon/multi_size.ico', 'icon'),
-    ('setp/*.png', 'setp')
-]
-```
-
-#### 3. 隐藏导入
-```python
-# 需要手动包含的隐藏模块
-hiddenimports = [
-    'tkinter',
-    'PIL',
-    'winreg'
-]
-```
-
-#### 4. 打包选项
-```python
-# 打包优化选项
-options = {
-    'optimize': 2,
-    'bundle_files': 1,
-    'compressed': True
-}
-```
-
-### 📦 requirements.txt
-**依赖包列表**
-
-**功能描述：**
-- 定义安装器程序所需的 Python 包
-- 确保开发环境和打包环境的一致性
-
-**包含的依赖：**
-- **PyInstaller** - 程序打包工具
-- **Pillow** - 图像处理库（用于图标和图片）
-- **其他系统库** - Windows API 相关功能
-
-**安装命令：**
-```bash
-pip install -r requirements.txt
-```
+- `pyinstaller>=5.0`：打包工具
+- `pillow>=8.0`：图标/图片处理
+- `tkinter`：Python 标准库（通常随 Python 安装）
+- `pathlib2; python_version < "3.4"`：旧版本兼容（当前不使用）
 
 ## 文件依赖关系
 
-```mermaid
-graph TD
-    A[main.py] --> B[installer.spec]
-    A --> C[requirements.txt]
-    B --> D[build.py]
-    D --> E[output/]
-    A --> F[icon/]
-    A --> G[setp/]
 ```
-
-## 开发注意事项
-
-### 代码修改规范
-1. **main.py**：修改界面逻辑或安装流程
-2. **build.py**：调整打包配置或依赖管理
-3. **installer.spec**：修改打包参数或文件包含
-4. **requirements.txt**：添加或更新依赖包
-
-### 测试流程
-1. 开发环境测试 Python 脚本功能
-2. 打包后测试 exe 文件安装流程
-3. 在不同 Windows 版本上测试兼容性
-4. 测试错误处理和异常情况
-
-### 性能优化
-1. 减少不必要的文件复制操作
-2. 优化界面加载和响应速度
-3. 压缩图片资源减少文件大小
-4. 合理使用缓存和延迟加载
-
-## 扩展建议
-
-### 功能增强
-1. **多语言支持**：添加国际化界面
-2. **自定义主题**：支持界面主题切换
-3. **安装统计**：收集安装数据用于分析
-4. **自动更新**：添加程序自动更新功能
-
-### 技术改进
-1. **异步处理**：使用多线程处理耗时操作
-2. **日志系统**：添加详细的安装日志记录
-3. **配置管理**：支持用户自定义配置
-4. **安全加固**：增强安装过程的安全性
+build.py
+  ├─ 项目根 package.json（pnpm run build:chrome）
+  ├─ ../dist（扩展产物）
+  ├─ setp/、splash.png、icon/multi_size.ico
+  └─ main.py
+        ├─ winreg（注册表）
+        ├─ shutil / pathlib（文件复制）
+        ├─ PIL（步骤图/图标）
+        └─ pyi_splash（启动画面）
+```

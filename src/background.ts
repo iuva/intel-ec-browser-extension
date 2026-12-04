@@ -1,5 +1,5 @@
 import browser from "webextension-polyfill";
-import { VNC_CONNECT } from './utils/vnc';
+import { VNC_CHECK, VNC_CONNECT } from './utils/vnc';
 const NATIVE_HOST_NAME = 'com.realvnc.vncviewer';
 
 console.log("Hello from the background!");
@@ -46,16 +46,24 @@ browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
     
     console.log('Sending API fetch request:', request.url, request.method);
+
+    let isOk = false;
+    let code = 100;
     
     fetch(request.url, fetchOptions)
     .then(response => {
-      console.log('Received response status:', response.status, response.statusText);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+      isOk = response.ok;
+      code = response.status;
       return response.json();
     })
     .then(data => {
+      if(data.code && data.code != 200){
+        throw new Error(data.message);
+      }
+      if(!isOk){
+        throw new Error(`HTTP error! status: ${code}`);
+      }
+
       console.log('Request successful:', data);
       // @ts-ignore
       sendResponse({ success: true, data });
@@ -96,6 +104,19 @@ browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // @ts-ignore
       .catch(error => sendResponse({ success: false, error: error.message }));
     return true; // Keep the message channel open for async response
+  }else if(request.type === VNC_CHECK){
+    // 经 native host 检测本机是否安装 RealVNC Viewer（复用 check_vnc action）
+    checkRealVNC()
+    // @ts-ignore
+      .then(result => sendResponse({
+        success: true,
+        installed: result.success === true,
+        vncPath: result.vnc_path,
+        error: result.success === true ? undefined : result.error,
+      }))
+      // @ts-ignore
+      .catch(error => sendResponse({ success: false, error: error.message }));
+    return true; // Keep the message channel open for async response
   }
 });
 
@@ -126,6 +147,27 @@ async function launchRealVNC(connectionFile = '', svnContent = '') {
       connectionFile: connectionFile,
       svnContent: svnContent
     });
+  });
+}
+
+// Function to check whether RealVNC Viewer is installed through native messaging
+async function checkRealVNC(): Promise<Record<string, any>> {
+  return new Promise((resolve, reject) => {
+    const port = browser.runtime.connectNative(NATIVE_HOST_NAME);
+
+    port.onMessage.addListener((response) => {
+      resolve(response);
+      port.disconnect();
+    });
+
+    port.onDisconnect.addListener(() => {
+      if (browser.runtime.lastError) {
+        reject(new Error(browser.runtime.lastError.message));
+      }
+    });
+
+    // Reuse the native host's check_vnc action (checks default RealVNC install paths)
+    port.postMessage({ action: 'check_vnc' });
   });
 }
 

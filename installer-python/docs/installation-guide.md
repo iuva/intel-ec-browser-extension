@@ -1,211 +1,112 @@
 # 安装和使用指南
 
-## 快速开始
+## 系统要求
 
-### 系统要求
-- **操作系统**：Windows 7/10/11（64位）
-- **浏览器**：Chrome 或基于 Chromium 的浏览器（Edge、Brave等）
-- **权限**：需要管理员权限进行安装
-- **磁盘空间**：至少 50MB 可用空间
+| 项目 | 要求 |
+|------|------|
+| 操作系统 | Windows 7/8/10/11 |
+| 权限 | 安装与注册表写入需要管理员权限 |
+| 浏览器 | Chrome 80+（Edge/Firefox 需另行注册 native host，见 `native-host/README.md`） |
+| 其他 | 本机安装 RealVNC Viewer |
 
-### 安装步骤
+## 安装
 
-#### 方法一：使用预编译安装器（推荐）
+### 方式一：预编译安装器
 
-1. **下载安装器**
-   - 从发布页面下载 `ec-chrome-extension-installer.exe`
-   - 文件位于 `installer-python/output/` 目录
+1. 获取 `installer-python/output/ec-chrome-extension-installer.exe`；
+2. 右键 → **以管理员身份运行**；
+3. 按向导操作：
+   - **Welcome**：确认安装路径 `C:\ec-chrome-extension`（已存在时会被清理）；
+   - **File Installation**：自动复制文件、写注册表；检测到已安装时进入更新模式；
+   - **开启开发者模式**：按图示在 `chrome://extensions` 打开开发者模式；
+   - **加载扩展**：选择 `C:\ec-chrome-extension`（`manifest.json` 位于该目录根下）；
+   - **复制扩展 ID**：从扩展卡片复制 ID；
+   - **输入扩展 ID**：安装器把 `${EXTENSION_ID}` 替换为真实 ID；
+   - **完成**：更新模式为“Refresh Extension”（`setp/4.png`）；全新安装为“Apply Extension”（`setp/5.png`），重启浏览器后生效。
+4. 若为更新安装：第 2 步后跳过第 3–6 步，直接进入“刷新扩展”，不会覆盖已有扩展 ID。
 
-2. **运行安装器**
-   - 双击运行安装程序
-   - 如有安全提示，选择"运行"或"更多信息→仍要运行"
+### 方式二：源码构建（开发者）
 
-3. **跟随安装向导**
-   - **步骤1**：阅读并接受许可协议
-   - **步骤2**：选择安装目录（默认：`C:\ec-chrome-extension`）
-   - **步骤3**：检测并配置浏览器
-   - **步骤4**：等待文件复制完成
-   - **步骤5**：确认安装完成
+```bash
+# 项目根目录
+pnpm install
+pnpm build:chrome
 
-4. **完成安装**
-   - 重启浏览器使扩展生效
-   - 在浏览器工具栏中查看扩展图标
+# 安装器
+cd installer-python
+pip install -r requirements.txt
+python build.py
+```
 
-#### 方法二：从源代码安装（开发者）
+也可不打包，直接加载 `dist/` 到浏览器扩展页进行调试（需要开发者模式）。
 
-1. **准备环境**
-   ```bash
-   # 安装 Python 3.7+
-   # 安装依赖包
-   pip install -r requirements.txt
-   ```
+## 使用
 
-2. **运行安装器**
-   ```bash
-   # 直接运行 Python 脚本
-   python main.py
-   ```
+### 工具栏弹窗
 
-3. **打包发布**
-   ```bash
-   # 打包为可执行文件
-   python build.py
-   # 生成的文件在 output/ 目录
-   ```
+- 点击浏览器工具栏的扩展图标，显示当前版本号；
+- 点击「测试VNC连接」：先检测 RealVNC Viewer 与 native host，再尝试调起 `localhost:5900`。
 
-## 使用说明
+### 页面内功能（HSDES PHOENIX）
 
-### 扩展功能
-安装完成后，扩展提供以下功能：
+1. 打开 PHOENIX 执行页（`/appstore/phoenix/execution`）；
+2. 选中 TC_ID 后，悬浮按钮旁提示识别结果，面板自动打开到 Let's Test；
+3. Let's Test：查看该 TC_ID 的 HOST 列表与状态统计，支持名称/状态搜索；
+   - Free/Offline：`Start Test`（Offline 禁用）
+   - Running 且占用者是自己：`Remote`
+4. My HOST：查看已占用 HOST，可 `Cancel Test`（释放）或 `Remote`；
+5. 连接前会检查本机 RealVNC Viewer，连接成功会调起 Viewer。
+6. 快捷键 `Alt+Shift+Z`（macOS `Command+Shift+Z`）切换面板。
 
-#### 1. VNC 远程连接
-- 管理多个 VNC 主机连接
-- 支持快速连接和断开
-- 显示连接状态和性能信息
+## 验证安装
 
-#### 2. 主机列表管理
-- 添加、编辑、删除 VNC 主机
-- 支持主机分组和搜索
-- 导入/导出主机配置
-
-#### 3. 设置和配置
-- 自定义连接参数
-- 配置通知和提醒
-- 管理用户偏好设置
-
-### 界面操作
-
-#### 弹出窗口
-- 点击浏览器工具栏中的扩展图标
-- 查看快速连接和状态信息
-- 进行常用操作和设置调整
-
-#### 主界面
-- 通过弹出窗口中的"打开主界面"进入
-- 查看完整的主机列表和详细信息
-- 进行复杂的管理操作
+1. `chrome://extensions` 中扩展已加载且 ID 与输入一致；
+2. 注册表存在：
+   - `HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer`
+   - `HKLM\SOFTWARE\ECChromeExtension`
+3. 弹窗「测试VNC连接」成功；
+4. HSDES 页面出现悬浮按钮，选中 TC_ID 后能加载 HOST 列表。
 
 ## 故障排除
 
-### 常见问题
+### 安装失败 / 注册表写入失败
 
-#### 1. 安装失败
-**问题**：安装过程中出现错误提示
-**解决**：
-- 确保有管理员权限
-- 关闭杀毒软件临时重试
-- 检查磁盘空间是否充足
-- 查看安装日志获取详细信息
+- 确认以管理员权限运行；
+- 临时关闭杀毒软件后重试；
+- 检查磁盘空间。
 
-#### 2. 扩展未显示
-**问题**：安装完成后浏览器中看不到扩展
-**解决**：
-- 重启浏览器
-- 在浏览器设置中启用扩展
-- 检查扩展是否被浏览器阻止
+### 扩展未显示或加载失败
 
-#### 3. 连接失败
-**问题**：VNC 连接无法建立
-**解决**：
-- 检查网络连接是否正常
-- 确认 VNC 服务器运行状态
-- 验证用户名和密码是否正确
-- 检查防火墙设置
+- 确认 `C:\ec-chrome-extension\manifest.json` 与 `native-host/` 存在且完整；
+- 重新开启开发者模式并加载；
+- 重新执行 `pnpm build:chrome` 后覆盖安装。
 
-#### 4. 性能问题
-**问题**：扩展运行缓慢或卡顿
-**解决**：
-- 关闭其他不必要的扩展
-- 清理浏览器缓存
-- 更新浏览器到最新版本
+### VNC 连接失败
 
-### 日志和调试
+- 确认扩展 ID 已写入 `native-host\com.realvnc.vncviewer.json` 的 `allowed_origins`；
+- 确认 RealVNC Viewer 已安装（默认路径：`C:\Program Files\RealVNC\VNC Viewer\vncviewer.exe` 等）；
+- 检查 native host 日志 `~/realvnc_launcher.log`；
+- 重启浏览器。
 
-#### 查看安装日志
-安装器会在以下位置生成日志文件：
-```
-C:\ec-chrome-extension\logs\install.log
-```
+### 用户信息获取失败
 
-#### 启用调试模式
-开发者可以启用调试模式获取详细信息：
-```python
-# 在 main.py 中设置调试标志
-DEBUG = True
-```
+- 面板会显示失败阶段（HSDES User API / Auth API）与错误详情；
+- 确认已登录 HSDES、网络可访问 `hsdes.intel.com`；
+- 点击 Retry 重试。
 
-## 卸载说明
+## 卸载
 
-### 方法一：使用安装器卸载
-1. 重新运行安装器程序
-2. 选择"卸载"选项
-3. 确认卸载操作
-4. 重启浏览器完成卸载
+安装器未提供卸载入口，手动清理：
 
-### 方法二：手动卸载
-1. **删除扩展文件**
-   ```
-   C:\ec-chrome-extension\
-   ```
+1. 在 `chrome://extensions` 移除扩展；
+2. 删除目录 `C:\ec-chrome-extension`；
+3. 删除注册表项：
+   - `HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer`
+   - `HKLM\SOFTWARE\ECChromeExtension`
+4. （可选）删除 native host 日志 `~/realvnc_launcher.log`。
 
-2. **清理浏览器配置**
-   - 在浏览器中禁用或删除扩展
-   - 清理浏览器缓存和数据
+## 更新
 
-3. **删除注册表项**（可选）
-   ```
-   HKEY_CURRENT_USER\Software\ec-chrome-extension
-   ```
-
-## 更新说明
-
-### 自动检测更新
-扩展会定期检查新版本，如有更新会提示用户。
-
-### 手动更新
-1. 下载最新版本的安装器
-2. 运行安装程序
-3. 选择"更新"选项
-4. 跟随更新向导完成操作
-
-### 版本兼容性
-- 小版本更新通常保持向后兼容
-- 大版本更新可能需要重新配置
-- 更新前建议备份重要配置
-
-## 技术支持
-
-### 获取帮助
-- **文档**：查看本项目文档获取详细信息
-- **社区**：在项目社区中提问和讨论
-- **Issue**：通过 GitHub Issues 报告问题
-
-### 反馈建议
-欢迎提供使用反馈和改进建议：
-- 功能需求
-- 界面改进
-- 性能优化
-- Bug 报告
-
-## 安全说明
-
-### 数据安全
-- 连接密码等敏感信息会加密存储
-- 不会收集用户的个人隐私数据
-- 所有网络通信使用安全协议
-
-### 权限说明
-扩展需要以下权限：
-- **存储权限**：保存配置和主机信息
-- **网络权限**：建立 VNC 连接
-- **标签页权限**：在浏览器中显示界面
-
-### 安全建议
-- 定期更新扩展版本
-- 使用强密码保护 VNC 连接
-- 在可信网络环境中使用
-- 及时报告安全漏洞
-
----
-
-*文档版本：v1.0 | 最后更新：2026年1月13日*
+1. 重新构建扩展与安装器；
+2. 以管理员权限运行新安装器（检测到已安装会走更新模式）；
+3. 在浏览器扩展页刷新扩展。

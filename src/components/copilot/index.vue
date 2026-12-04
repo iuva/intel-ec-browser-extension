@@ -34,7 +34,8 @@ import { imgLogo, imgCancelTest, imgRemoteConnect, imgSuccess, imgFail, imgSearc
  * - state    状态（预留）
  * - userState 统一用户状态（三页签共享）：0 识别中 / 1 用户信息获取失败 / 2 成功（默认）。
  *            非 2 时各页签内容统一替换为状态卡（识别中仅 Let's Test 展示 TC_ID 相关文描；
- *            失败态 Retry 回调 retry-user-info 事件），成功后页签自身功能才可用。
+ *            失败态展示 Main.vue 下发的失败接口与错误详情，Retry 回调 retry-user-info 事件），
+ *            成功后页签自身功能才可用。
  *
  * 组件方法（defineExpose）：
  * - open() / close()              显示与关闭面板
@@ -53,6 +54,8 @@ const props = withDefaults(defineProps<{
   tcId?: string | null
   /** 登录用户信息（Main.vue 下发，页签接口调用使用） */
   userInfo?: CopilotUserInfo | null
+  /** 用户信息获取失败原因（Main.vue 记录失败阶段与错误详情） */
+  userError?: string
 }>(), {
   position: 'right',
   user: '',
@@ -62,6 +65,7 @@ const props = withDefaults(defineProps<{
   userState: 2,
   tcId: null,
   userInfo: null,
+  userError: '',
 })
 
 const show = defineModel('show', {type: Boolean, default: false})
@@ -235,16 +239,18 @@ const toErrorDetail = (e: unknown): string => {
 
 /** 把接口异常包装成带「哪个接口 + 怎么调用（入参）」的错误信息（toast / 错误卡片展示用） */
 const wrapApiError = (e: unknown, api: string, path: string, params: unknown): Error =>
-  new Error(`${api} (POST ${path}) failed: ${toErrorDetail(e)}; request: ${JSON.stringify(params)}`)
+  new Error(`${api} (POST ${path}) failed: ${toErrorDetail(e)}; `)
 
-const fetchAvailableHosts: PanelApi['fetchAvailableHosts'] = async ({tcId, lastId, pageSize}) => {
+const fetchAvailableHosts: PanelApi['fetchAvailableHosts'] = async ({tcId, lastId, pageSize, hostname, status}) => {
   const params = {
     tc_id: tcId,
     cycle_name: getCycle() ?? '',
     email: props.userInfo?.email ?? '',
-    user_name: props.userInfo?.full_name ?? '',
+    user_name: props.userInfo?.email ?? '',
     page_size: pageSize,
     ...(lastId ? { last_id: lastId } : {}),
+    ...(hostname ? { hostname } : {}),
+    ...(status ? { status } : {}),
   }
   try {
     return await getAvailableList(params)
@@ -257,7 +263,7 @@ const fetchHostStats: PanelApi['fetchHostStats'] = async ({tcId}) => {
   const params = {
     tc_id: tcId,
     cycle_name: getCycle() ?? '',
-    user_name: props.userInfo?.full_name ?? '',
+    user_name: props.userInfo?.email ?? '',
   }
   try {
     const res = await fetchHostStatsApi(params)
@@ -269,7 +275,7 @@ const fetchHostStats: PanelApi['fetchHostStats'] = async ({tcId}) => {
 
 const fetchOccupiedHosts: PanelApi['fetchOccupiedHosts'] = async ({cursor, pageSize}) => {
   const params = {
-    user_id: props.userInfo?.full_name ?? '',
+    user_id: props.userInfo?.idsid ?? '',
     page_size: pageSize,
     cursor,
   }
@@ -283,7 +289,7 @@ const fetchOccupiedHosts: PanelApi['fetchOccupiedHosts'] = async ({cursor, pageS
 const releaseHost = async (item: CopilotOccupiedHost): Promise<void> => {
   if (!item.host_id) throw new Error('Missing host id')
   const params = {
-    user_id: props.userInfo?.full_name ?? '',
+    user_id: props.userInfo?.idsid ?? '',
     host_list: [item.host_id],
   }
   try {
@@ -300,10 +306,10 @@ const connectHost = async (item: CopilotHostRef): Promise<void> => {
   const params = item.tcId
     ? {
         id,
-        user_id: user?.full_name ?? '',
+        user_id: user?.idsid ?? '',
         tc_id: item.tcId,
         cycle_name: getCycle() ?? '',
-        user_name: user?.full_name ?? '',
+        user_name: user?.email ?? '',
       }
     : { id }
   let connectInfo: VncConnectionData | null | undefined
@@ -401,7 +407,7 @@ defineExpose({
           v-else
           :img="imgNoUser"
           title="Could not get user info"
-          reason="Auth API failed, or no user info from PHOENIX"
+          :reason="userError || 'HSDES user API or Auth API failed. Retry to sign in again.'"
           btn-text="Retry"
           @action="emit('retry-user-info')"
         />
@@ -415,6 +421,7 @@ defineExpose({
         <TabTest
           v-else-if="activeTab === 'available'"
           :tc-id="appliedTcId"
+          :user-email="userInfo?.email ?? ''"
           @user-hint="onUserHint"
         />
         <TabQuery

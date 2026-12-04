@@ -1,241 +1,164 @@
-# CPU Test Browser Extension
+# CPU Test Browser Extension（xCopilot）
 
-一个功能强大的浏览器扩展，专门用于在 Intel HSDES 系统中提供便捷的 VNC 连接管理功能。
+面向 Intel HSDES（PHOENIX）页面的浏览器扩展：自动识别选中的 TC_ID，展示对应 HOST 列表，并一键通过 RealVNC 建立远程连接。支持 Chrome / Edge / Firefox。
 
-## 🚀 项目简介
+## 核心功能
 
-这是一个基于现代 Web 技术栈开发的浏览器扩展，采用 Vue 3 + TypeScript 构建，提供智能的页面检测、可拖拽的悬浮窗口和高效的 VNC 连接管理。插件设计注重用户体验，支持跨浏览器运行，为 Intel HSDES 系统用户提供无缝的远程连接体验。
+### TC_ID 自动识别
+- 内容脚本注入 `*://hsdes.intel.com/*` 与 `*://hsdes-pre.intel.com/*`，仅在 PHOENIX 执行页（`/appstore/phoenix/execution`）解析 TC_ID。
+- 通过 [tc.ts](src/utils/tc.ts) 的 `MutationObserver` 监听选中态与 `record-hierarchy-container` 文本，TC_ID 变化（含取消选中）时回调。
+- TC_ID 非空时自动打开面板并切到 Let's Test，按 TC_ID 拉取 HOST 列表。
 
-## ✨ 核心功能
+### 悬浮按钮与面板
+- 悬浮圆钮（[floatButton.vue](src/components/floatButton.vue)）：指针事件拖拽、左右边缘吸附、hover 放大、tooltip 内聚在组件内部。
+- xCopilot 面板（[copilot/index.vue](src/components/copilot/index.vue)）：
+  - **My HOST**：待恢复 HOST 列表，支持 Cancel Test（释放）与 Remote（连接）。
+  - **Let's Test**：按 TC_ID 展示可用 HOST、状态统计（Free/Occupied/Running/Offline）、名称/状态搜索、游标分页 + 滚动加载。
+  - **Direct Mode**：页签已隐藏（`index.vue` 中注释），`tabQuery.vue` 保留演示状态机。
+  - 统一用户状态门控（识别中 / 获取失败 / 就绪）、确认弹窗、loading / 结果浮层、面板内方向键滚动。
 
-### 🔍 智能页面检测与识别
-- **自动检测**：智能识别 Intel HSDES 系统页面
-- **TC 模式识别**：自动检测测试用例（Test Case）模式
-- **实时监听**：监控页面单选框变化，动态响应
-- **条件判断**：智能结束条件检测，优化性能
+### VNC 连接
+- 登录流程：`getUserInfo`（HSDES 用户）→ `userAuth`（换取 `full_name / email`）。
+- 连接：`reportConnect` 获取连接信息 → background → native host（`com.realvnc.vncviewer`）拉起 RealVNC Viewer。
+- 连接前经 native host 的 `check_vnc` 动作确认本机已安装 RealVNC Viewer。
 
-### 🖱️ 智能悬浮窗口
-- **拖拽操作**：完全可拖拽的悬浮按钮设计
-- **边缘吸附**：智能边缘吸附，避免遮挡重要内容
-- **自动显隐**：基于鼠标焦点的自动显示/隐藏机制
-- **状态指示**：多种状态显示（正常/警告/错误）
-- **响应式设计**：适配不同屏幕尺寸和分辨率
+### 其他
+- 快捷键 `Alt+Shift+Z`（macOS `Command+Shift+Z`）切换面板：优先走 `commands`，未注册时在页面内用 keydown 兜底。
+- 工具栏弹窗（[Popup.vue](src/pages/Popup.vue)）：显示版本号、测试 VNC 连接。
+- 背景页代理跨域 API 请求，避免内容脚本的 CORS 限制。
 
-### 🔗 高效的 VNC 连接管理
-- **RealVNC 集成**：无缝集成 RealVNC 客户端
-- **配置文件生成**：自动生成优化的 SVN 配置文件
-- **原生通信**：通过原生主机实现与 VNC 客户端通信
-- **重试机制**：智能的连接失败重试和错误处理
-- **连接状态**：实时监控和显示连接状态
+## 技术栈
 
-### 📊 智能内容处理
-- **变化监听**：实时监听页面元素变化
-- **间隔抓取**：优化的 200ms 内容抓取间隔
-- **数据处理**：智能的内容解析和格式化
-- **性能优化**：避免不必要的资源消耗
+- Vue 3（Composition API）+ TypeScript
+- Vite + `vite-plugin-web-extension`（按 `{{chrome}} / {{firefox}} / {{edge}}` 占位符生成对应 manifest）
+- Less（组件样式，尺寸以 vh 为主）
+- `webextension-polyfill`（跨浏览器 API）
+- pnpm
 
-## 🌐 浏览器兼容性
+## 项目结构
 
-| 浏览器 | 支持状态 | 备注 |
-|--------|----------|------|
-| Chrome | ✅ 完全支持 | 推荐使用 |
-| Firefox | ✅ 完全支持 | 经过完整测试 |
-| Edge | ✅ 完全支持 | 基于 Chromium |
-| 其他 Chromium 浏览器 | ✅ 支持 | 可能需要调整配置 |
-
-## 🛠️ 技术架构
-
-### 前端技术栈
-- **框架**：Vue 3 + Composition API
-- **语言**：TypeScript（类型安全）
-- **构建工具**：Vite（快速构建）
-- **样式预处理器**：Less CSS
-- **包管理器**：pnpm（高效依赖管理）
-
-### 扩展技术
-- **扩展 API**：WebExtensions API（跨浏览器兼容）
-- **后台服务**：Service Worker（持久化运行）
-- **内容脚本**：DOM 操作和页面交互
-- **原生消息**：与系统原生应用通信
-
-### 开发工具
-- **代码检查**：ESLint + Prettier
-- **类型检查**：TypeScript 严格模式
-- **热重载**：开发时实时预览
-- **多环境构建**：支持不同浏览器配置
-
-## 📁 项目结构详解
-
-### 源代码结构 (`src/`)
 ```
-src/
-├── components/          # Vue 组件模块
-│   ├── main.vue        # 主应用组件
-│   └── hostList.vue    # 主机列表组件
-├── api/                # API 接口模块
-│   ├── auth.ts         # 认证 API
-│   └── host.ts         # 主机管理 API
-├── entity/             # 数据实体定义
-│   └── main.ts         # 核心类型定义
-├── pages/              # 页面模块
-│   └── Popup.vue       # 弹出窗口页面
-├── utils/              # 工具函数模块
-│   ├── http.ts         # HTTP 请求工具
-│   ├── notification.ts # 通知工具
-│   └── modal.ts        # 模态框工具
-├── img/                # 图片资源
-├── background.ts       # 后台脚本（跨域请求处理）
-├── content.ts          # 内容脚本（页面注入）
-├── manifest.json       # 扩展配置文件
-├── popup.html          # 弹出窗口 HTML
-└── popup.ts           # 弹出窗口逻辑
+cpu-test-browser-extension/
+├── src/
+│   ├── api/                 # auth.ts（登录）、host.ts（HOST 列表/释放/连接/统计）
+│   ├── components/
+│   │   ├── floatButton.vue        # 悬浮按钮（拖拽/吸附/tooltip）
+│   │   ├── floatButtonContext.ts  # FloatButton tooltip API 与 InjectionKey
+│   │   └── copilot/               # 面板外壳、页签、状态卡、图片入口、PanelApi
+│   ├── img/                 # 图片资源（构建时经 assetsInlineLimit 内联为 data URL）
+│   ├── pages/
+│   │   ├── Main.vue         # 内容脚本挂载的组合根（浮钮 + 面板 + TC_ID 监听）
+│   │   └── Popup.vue        # 工具栏弹窗
+│   ├── utils/               # http / notification / modal / tc / vnc
+│   ├── background.ts        # 后台脚本：API 代理、快捷键、VNC native messaging
+│   ├── content.ts           # 内容脚本：挂载 pages/Main.vue
+│   ├── manifest.json        # 扩展清单（含浏览器占位符）
+│   ├── popup.html / popup.ts
+│   └── vite-env.d.ts
+├── native-host/             # RealVNC native messaging host（Python + bat/sh）
+├── installer-python/        # Windows 图形安装器（Tkinter + PyInstaller）
+├── public/                  # 静态资源（icon/16~128.png 扩展图标等）
+├── scripts/                 # build-with-python.cjs、download_python.ps1
+├── prototype/               # UI 原型（HTML + 设计图）
+├── dist/                    # 构建产物
+├── vite.config.ts
+└── package.json
 ```
 
-### 安装器结构 (`installer-python/`)
-```
-installer-python/
-├── main.py            # 安装器主程序
-├── build.py           # 打包脚本
-├── installer.spec     # PyInstaller 配置
-├── requirements.txt   # Python 依赖
-├── icon/              # 程序图标
-├── setp/              # 安装步骤图片
-└── output/            # 打包输出目录
-```
+详细文档见 [src/docs/README.md](src/docs/README.md) 与 [installer-python/docs/README.md](installer-python/docs/README.md)。
 
-### 原生主机 (`native-host/`)
-```
-native-host/
-└── realvnc_launcher.py  # RealVNC 启动器
-```
-
-
-**详细文档**：
-- [源代码目录说明](src/docs/README.md)
-- [安装器文档](installer-python/docs/README.md)
-- [API 接口文档](src/docs/api.md)
-
-## 🚦 快速入门指南
+## 快速开始
 
 ### 环境要求
-- Node.js 16+ 
+
+- Node.js 16+
 - pnpm 7+
-- Python 3.7+（仅安装器需要）
+- Python 3.6+（仅安装器打包需要）
 
-### 开发环境搭建
+### 安装依赖
 
-#### 1. 安装依赖
 ```bash
-# 使用 pnpm 安装项目依赖
 pnpm install
 ```
 
-#### 2. 开发模式运行
-```bash
-# 启动开发服务器（默认 Chrome 环境）
-pnpm dev
+### 开发
 
-# 指定浏览器环境
-pnpm dev:chrome    # Chrome 环境
-pnpm dev:firefox   # Firefox 环境
+```bash
+pnpm dev:chrome     # vite --mode chrome
+pnpm dev:firefox
+pnpm dev:edge
 ```
 
-#### 3. 构建生产版本
-```bash
-# 构建所有浏览器版本
-pnpm build
+### 构建
 
-# 构建指定浏览器版本
-pnpm build:chrome    # Chrome 版本
-pnpm build:firefox   # Firefox 版本
+```bash
+# 仅构建扩展产物
+pnpm build:dist:chrome
+pnpm build:dist:firefox
+pnpm build:dist:edge
+
+# 智能构建：附带便携版 Python 并复制 native-host 到 dist
+pnpm build:chrome
+pnpm build:firefox
+pnpm build:edge
 ```
 
-### 安装器使用
+`build:*:chrome|firefox|edge` 由 [build-with-python.cjs](scripts/build-with-python.cjs) 执行：
 
-#### 1. 准备 Python 环境
+1. 检查项目根目录的 `python-3.11.7-portable.zip`，不存在则调用 `scripts/download_python.ps1` 下载；
+2. 解压到 `dist/python-portable`；
+3. 执行 `npm run build:dist:<browser>`；
+4. 将 `native-host/` 复制到 `dist/native-host/`（跳过 `temp`）。
+
+### 检查
+
 ```bash
-# 安装 Python 依赖
+pnpm typecheck     # vue-tsc --noEmit
+pnpm test          # vitest run（配置为 src/**/*.spec.ts，当前仓库暂无测试文件）
+```
+
+## 环境配置
+
+- `.env`：默认 `TARGET="chrome"` 与 `VITE_BASE_URL`
+- `.env.chrome` / `.env.edge` / `.env.firefox`：按构建/开发模式加载，`TARGET` 决定生成的 manifest 变体
+- `VITE_BASE_URL` 供 `utils/http.ts` 拼接相对接口路径（同时支持 `BASE_URL` 回退）
+- Vite 别名：`/@/` → `/src/`
+
+## 扩展清单要点（[manifest.json](src/manifest.json)）
+
+- Manifest V2（Firefox）/ V3（Chrome、Edge），图标 16/32/48/96/128
+- 权限：`activeTab`、`storage`、`nativeMessaging`
+- Host 权限：`hsdes.intel.com`、`hsdes-pre.intel.com`、`http://shfivbob_pc:8000/*`
+- 内容脚本：匹配 HSDES 域名，`all_frames: true`
+- 快捷键命令：`toggle-copilot`
+
+## 安装器（installer-python）
+
+Windows 图形安装器（Python + Tkinter，PyInstaller 打包为单文件 exe）：
+
+```bash
 cd installer-python
 pip install -r requirements.txt
+python build.py          # 输出 output/ec-chrome-extension-installer.exe
 ```
 
-#### 2. 运行安装器
-```bash
-# 开发模式运行
-python main.py
+- 固定安装路径：`C:\ec-chrome-extension`（`dist` 内容直接铺到该目录，`manifest.json` 位于根目录）
+- 需要管理员权限；检测到 `native-host\com.realvnc.vncviewer.json` 时进入更新模式，跳过第 3–6 步，直接到刷新扩展
+- 全新安装 5 步图文引导：开启开发者模式 → 加载扩展 → 复制扩展 ID → 输入扩展 ID → 完成并重启浏览器
+- 更新模式最后一步为刷新扩展（图片 `setp/4.png`）；全新安装最后一步为 Apply Extension（`setp/5.png`）
+- 注册表：`HKLM\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.realvnc.vncviewer` 与 `HKLM\SOFTWARE\ECChromeExtension`
 
-# 打包为可执行文件
-python build.py
-```
+## Native Host（native-host）
 
-## 🔧 详细配置说明
+- `com.realvnc.vncviewer.json`：native messaging 配置，`path` 为 `realvnc_launcher.bat`，`allowed_origins` 中 `${EXTENSION_ID}` 由安装器替换
+- `realvnc_launcher.py`：支持 `launch`（写入 .svn 并启动 RealVNC）、`ping`、`check_vnc`（检查默认安装路径）
+- `register_native_host.bat`：一键注册到 Chrome / Chromium / Edge / Firefox（需管理员权限）
 
-### 环境配置文件
-项目支持多环境配置，便于不同浏览器的适配：
+## 使用场景
 
-- `.env.chrome` - Chrome 环境配置
-- `.env.firefox` - Firefox 环境配置  
-- `.env.edge` - Edge 环境配置
+1. 在 HSDES PHOENIX 执行页选中 TC_ID → 扩展自动打开面板并加载对应 HOST。
+2. 在 Let's Test 中启动测试或连接自己占用的 Running HOST。
+3. 在 My HOST 中恢复/释放已占用的 HOST。
+4. 通过 RealVNC Viewer 直接进入 HOST 桌面。
 
-### 扩展配置 (`manifest.json`)
-- **权限声明**：定义扩展需要的浏览器权限
-- **内容脚本**：配置注入到页面的脚本
-- **后台服务**：定义持久化运行的服务
-- **界面配置**：设置弹出窗口和图标
-
-### 原生主机配置
-RealVNC 原生主机需要注册到系统：
-- 配置原生消息传递
-- 设置 VNC 客户端路径
-- 配置连接参数和安全设置
-
-## 📋 典型使用场景
-
-### 场景 1：HSDES 系统集成
-1. 用户访问 Intel HSDES 系统
-2. 扩展自动检测并激活
-3. 显示悬浮连接按钮
-4. 提供快速的 VNC 连接入口
-
-### 场景 2：测试用例管理
-1. 进入 TC（Test Case）模式
-2. 扩展自动识别测试环境
-3. 提供相关的 VNC 主机列表
-4. 支持一键连接测试设备
-
-### 场景 3：多主机管理
-1. 管理多个 VNC 主机配置
-2. 分组和搜索主机列表
-3. 批量操作和快速切换
-4. 连接状态实时监控
-
-### 场景 4：故障恢复
-1. 自动检测连接中断
-2. 提供重连机制
-3. 错误日志和诊断信息
-4. 用户友好的错误提示
-
-## 🔒 安全与隐私保护
-
-### 数据安全
-- **加密传输**：所有敏感数据使用加密传输
-- **本地存储**：用户配置存储在本地，不上传
-- **权限最小化**：只请求必要的浏览器权限
-- **安全审计**：定期进行安全代码审查
-
-### 隐私保护
-- **无数据收集**：不收集用户个人隐私信息
-- **透明操作**：所有操作对用户可见和可控
-- **用户授权**：重要操作需要用户明确授权
-- **数据清理**：提供完整的数据清理功能
-
-### 安全特性
-- **跨域安全**：通过后台服务代理跨域请求
-- **输入验证**：所有用户输入进行严格验证
-- **错误处理**：安全的错误信息暴露控制
-- **更新机制**：支持安全更新的自动检测
-- 原生主机安全通信
-
----
-
-**注意**: 本项目专为Intel HSDES系统设计，在其他环境中可能无法正常工作。
+> 本项目仅面向 Intel HSDES 环境，其他站点下内容脚本不会注入，功能不可用。

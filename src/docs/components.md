@@ -1,91 +1,111 @@
-# 组件模块说明
+# 组件模块
 
-## 目录功能概述
+`src/components/` 包含悬浮按钮与 xCopilot 面板两组组件。
 
-`components/` 目录包含了浏览器扩展的所有 Vue 组件，采用组件化设计，提高代码复用性和可维护性。
+## floatButton.vue
 
-## 文件说明
+悬浮圆钮，固定定位在页面右侧中部，支持拖拽与左右边缘吸附。
 
-### 📋 hostList.vue
-**主机列表组件**
+- **拖拽实现**：pointer events + `setPointerCapture`，逐帧 `requestAnimationFrame` 写入 `translate3d`，松手后用 CSS 贝塞尔曲线完成吸附（`SNAP_DURATION = 360ms`，容差 `6px`）。
+- **Props**：
+  - `icon?: string`：按钮图标，默认 `src/img/logo.png`
+  - `onClick?: (event: MouseEvent) => void`
+  - `onDrag?: (position: { x, y, side }) => void`
+  - `onDragEnd?: (position: { x, y, side }) => void`
+- **tooltip**：文案、展示时机、计时与中断规则全部内聚在组件内部，默认 `Open panel`；拖拽中隐藏。
+- **defineExpose（`FloatButtonApi`）**：
+  - `updateTooltip(text?)`：更新文案，空内容回落默认文案
+  - `showTooltip(duration, text?, clearAfter?)`：临时展示，重复调用重置计时
+  - `resetTooltip(waitForEnd?, interrupt?)`：清空自定义文案；`interrupt` 可立即中断展示
+- 卸载时清理 resize、rAF、吸附与 tooltip 定时器。
 
-**功能描述：**
-- 显示和管理所有 VNC 主机列表
-- 支持主机搜索、筛选和排序
-- 提供主机连接、编辑、删除等操作
-- 响应式设计，适配不同屏幕尺寸
+### floatButtonContext.ts
 
-**组件特性：**
-- 支持虚拟滚动，优化大量主机的显示性能
-- 实时显示主机连接状态
-- 支持主机分组显示
-- 提供批量操作功能
+- `DEFAULT_FLOAT_BUTTON_TOOLTIP = 'Open panel'`
+- `FloatButtonApi`：上述三个方法的接口定义
+- `FLOAT_BUTTON_API_KEY`：`InjectionKey<FloatButtonApi>`，由 `pages/Main.vue` provide 给子树
 
-**Props 参数：**
-- `hosts: Host[]` - 主机列表数据
-- `searchKeyword: string` - 搜索关键词
-- `loading: boolean` - 加载状态
+## copilot/index.vue（面板外壳）
 
-**事件：**
-- `@connect` - 连接主机事件
-- `@edit` - 编辑主机事件
-- `@delete` - 删除主机事件
+承载面板容器、头部、页签切换、确认弹窗与 loading/结果浮层。
 
-**使用示例：**
-```vue
-<HostList 
-  :hosts="hostList" 
-  :search-keyword="searchText"
-  :loading="isLoading"
-  @connect="handleConnect"
-  @edit="handleEdit"
-  @delete="handleDelete"
-/>
-```
+**Props**
 
-### 🏠 main.vue
-**主应用组件**
+| Prop | 说明 |
+|------|------|
+| `position?: 'left' \| 'right'` | 面板停靠侧，默认 `right` |
+| `user?: string` | 头部用户文案（邮箱） |
+| `onShow? / onClose?` | 显示/关闭回调 |
+| `state?: string` | 预留 |
+| `userState?: 0 \| 1 \| 2` | 0 识别中 / 1 获取失败 / 2 成功（默认 2）；非 2 时三页签统一显示状态卡 |
+| `tcId?: string \| null` | 当前选中 TC_ID（面板可见时才同步） |
+| `userInfo?: CopilotUserInfo \| null` | 登录用户信息，供接口调用 |
+| `userError?: string` | 用户信息失败详情 |
 
-**功能描述：**
-- 扩展的主界面组件，包含完整的应用逻辑
-- 集成主机列表、搜索、设置等功能
-- 提供应用状态管理和事件处理
+**v-model / 事件**
 
-**组件特性：**
-- 完整的应用生命周期管理
-- 全局状态管理（Vuex/Pinia）
-- 路由导航和页面切换
-- 错误边界处理
+- `v-model:show`（`defineModel`）控制显隐
+- `search` / `host-open` / `retry-user-info` 向上转发
 
-**主要功能模块：**
-1. **头部导航** - 应用标题、搜索框、用户信息
-2. **侧边栏** - 功能菜单、快捷操作
-3. **内容区域** - 主机列表显示和操作
-4. **底部状态栏** - 连接状态、系统信息
+**defineExpose**：`open()`、`close()`、`setTab(tab)`、`confirm(opts)`、`showLoading(text)`、`showResult(opts)`、`hideIndicator()`
 
-**状态管理：**
-- 管理主机列表数据
-- 处理用户认证状态
-- 控制应用主题和设置
+**行为**
 
-## 组件设计原则
+- 面板显示时 `watch([show, tcId])`：TC_ID 非空自动切到 Let's Test；隐藏期间忽略 TC_ID 变化。
+- 面板显示时监听 `ArrowUp/ArrowDown`，滚动 `.panel-body` 内第一个可滚动元素（输入框内不拦截）。
+- 页签仅在 `userState === 2` 时挂载，切换页签会重建组件。
 
-1. **单一职责**：每个组件只负责一个特定的功能
-2. **可复用性**：组件设计考虑在不同场景下的复用
-3. **Props 驱动**：通过 Props 传递数据，保持组件纯净
-4. **事件通信**：使用自定义事件进行父子组件通信
-5. **样式隔离**：使用 Scoped CSS 避免样式冲突
+### context.ts
 
-## 样式规范
+- `CopilotTab = 'occupied' | 'available' | 'query'`
+- `CopilotUserInfo`、`CopilotHostRef`、`CopilotAvailableHost`（=`AvailableHostVO`）、`CopilotOccupiedHost`（=`OccupiedHostVO`）
+- `PanelConfirmOptions`、`PanelResultOptions`、`PanelResultAction`
+- `PanelApi`：
+  - `confirm(options)` / `showLoading(text?)` / `showResult(options)` / `hideIndicator()`
+  - `fetchAvailableHosts({ tcId, lastId?, pageSize, hostname?, status? })`
+  - `fetchHostStats({ tcId })`
+  - `fetchOccupiedHosts({ cursor, pageSize })`
+  - `releaseHost(item)`
+  - `connectHost(item)`
+- `PANEL_API_KEY`、`PANEL_VISIBILITY_KEY`（面板可见性，`{ visible: Readonly<Ref<boolean>> }`）
 
-- 使用 CSS Variables 实现主题切换
-- 采用响应式设计，支持移动端适配
-- 使用 Flexbox/Grid 布局系统
-- 遵循 Material Design 设计规范
+## tabHost.vue（My HOST）
 
-## 开发建议
+- 数据：`PanelApi.fetchOccupiedHosts`（`getRetryList`），`PAGE_SIZE = 50`，游标来自 `data.last_id`，`has_next` 控制是否继续。
+- 状态：`loading` / `list` / `error`；滚动距底 ≤24px 自动加载下一页，失败保留游标待下次滚动重试。
+- 卡片：TC_ID、状态、Host Name、Used Time、Last Time、Occupy Dur。
+- 操作：
+  - `Cancel Test`：确认 → `showLoading` → `releaseHost` → 成功提示（4s）并刷新第一页
+  - `Remote`：确认 → `connectHost`（不传 `tcId`） → 成功提示（4s）
+- 事件：`count-change`（列表 `total`，用于页签徽标）
 
-1. 新组件应遵循现有的设计模式和命名规范
-2. 复杂组件应拆分为多个子组件
-3. 组件应提供完整的 TypeScript 类型定义
-4. 重要组件应包含单元测试
+## tabTest.vue（Let's Test）
+
+- 状态机：`idle` → `selected` / `loading` / `timeout` / `no-match` / `tc-not-detected`
+- 数据：
+  - `fetchAvailableHosts`（`getAvailableList`，分页 `last_id` + `has_next`，`PAGE_SIZE = 50`）
+  - `fetchHostStats`（独立统计接口，首屏与列表并行请求，展示 Free/Occupied/Running/Offline）
+- 搜索：HOST 名称输入 + 状态下拉（All/Free/Occupied/Running/Offline），点击 Search 或回车后生效。
+- 列表：滚动加载；Running 且占用者是当前用户时显示 `Remote`；Free/Offline 显示 `Start Test`（Offline 禁用）。
+- 连接：
+  - `Start Test`：确认 → `connectHost({ hostId, hostRecId, host, tcId })` → 成功刷新列表；失败浮层关闭后刷新
+  - `Remote`：确认 → 同样 `connectHost`
+  - 两者都会先调 `checkVncInstalled()`，未安装/本地组件不可用时直接提示
+- 面板可见性：隐藏时仅使在途请求失效；重新显示时清空搜索、分页、列表并重新拉第一页。
+- 事件：`user-hint`（顶栏联动文案）
+- defineExpose：`setState(next)`、`loadHostList(tcId)`
+
+## tabQuery.vue（Direct Mode）
+
+页签在 `index.vue` 中已隐藏。组件保留完整演示状态机：`input → loading → host-list / no-match / timeout`，使用本地 `demoHosts` 数据，点击 Search 后 1.5s 展示结果。事件：`search`、`host-open`。
+
+## stateCard.vue
+
+通用状态卡，DOM 顺序 `title → reason → media → btn`。
+
+- Props：`img?`、`title?`、`reason?`（`\n` 换行）、`btnText?`、`scan?`（扫描动画）
+- 事件：`action`（点击按钮）
+
+## images.ts
+
+面板图片统一入口，全部从 `src/img/` 导入（构建时内联为 data URL）：`imgLogo`、`imgCancelTest`、`imgRemoteConnect`、`imgSuccess`、`imgFail`、`imgNoHost`、`imgSearchAvatar`、`imgTcNotDetected`、`imgNoUser`、`imgTimeout`、`imgNoMatch`。

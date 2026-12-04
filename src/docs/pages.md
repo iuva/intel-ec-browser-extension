@@ -1,67 +1,41 @@
-# 页面模块说明
+# 页面模块
 
-## 目录功能概述
+`src/pages/` 包含内容脚本侧的组合根与工具栏弹窗。
 
-`pages/` 目录包含了浏览器扩展的各个页面组件，每个页面对应扩展的一个独立功能界面。
+## Main.vue
 
-## 文件说明
+内容脚本挂载的页面级组合根（由 [content.ts](important-files.md) 创建容器后挂载）。
 
-### 🪟 Popup.vue
-**弹出窗口页面**
+**职责**
 
-**功能描述：**
-- 浏览器工具栏点击后显示的弹出窗口
-- 提供快捷操作和基本信息展示
-- 支持快速连接和设置调整
+1. **用户信息**
+   - `userState`：`0` 识别中 / `1` 获取失败 / `2` 成功
+   - `loadUserInfo()`：`getUserInfo()` → `userAuth(res.original_user)`，成功写入 `userInfo{full_name,email}` 与顶栏 `user`；失败写入 `userError`（包含失败阶段与错误详情）
+   - `userSeq` 保证只接受最后一次请求结果
+2. **TC_ID**
+   - `watchTCID(onTcIdChange)` 在 `onMounted` 开启、`onUnmounted` 取消
+   - `onTcIdChange(id)`：写入 `tcId`；非空时自动打开面板；勾选/切换/取消时立即重置浮钮 tooltip
+3. **面板与浮钮**
+   - `copilotState = { position, show }`，`FloatButton` 的 click 切换面板、dragEnd 更新停靠侧
+   - `v-model:show` 绑定 Copilot
+4. **快捷键兜底**
+   - `browser.runtime.onMessage` 监听 `toggleCopilot`
+   - `bindShortcutFallback()`：向 background 查询 `getToggleShortcut`；若浏览器已注册命令则不挂页面监听，避免同一次按键触发两次；未注册时挂 `keydown`（`Alt/Command + Shift + Z`）
 
-**页面特性：**
-- 紧凑的界面设计，适合小窗口显示
-- 实时显示扩展状态和版本信息
-- 提供常用功能的快捷入口
-- 支持主题切换和个性化设置
+**provide**
 
-**主要功能区域：**
-1. **头部区域** - 扩展名称、版本号、设置按钮
-2. **快速连接** - 最近连接的主机列表
-3. **状态显示** - 当前连接状态和系统信息
-4. **操作按钮** - 打开主界面、刷新、帮助等
+- `FLOAT_BUTTON_API_KEY`：转发 `floatButtonRef` 的 `updateTooltip / showTooltip / resetTooltip`
+- `PANEL_VISIBILITY_KEY`：只读的面板可见性 `{ visible }`
 
-**交互功能：**
-- 点击主机项快速建立 VNC 连接
-- 支持搜索和筛选主机列表
-- 提供设置界面的快捷入口
-- 显示实时通知和状态更新
+**生命周期**：卸载时移除消息监听、keydown、resize 相关监听并停止 TC_ID 监听。
 
-**使用场景：**
-- 快速查看扩展状态
-- 快速连接常用主机
-- 进行简单的设置调整
-- 查看通知和系统信息
+## Popup.vue
 
-## 页面设计原则
+浏览器工具栏弹窗页面（由 `popup.ts` 挂载到 `body`）。
 
-1. **简洁明了**：界面设计简洁，信息展示清晰
-2. **快速响应**：页面加载和交互响应迅速
-3. **功能聚焦**：每个页面专注于特定功能
-4. **用户体验**：考虑用户操作习惯和便捷性
-
-## 响应式设计
-
-- 适配不同尺寸的弹出窗口
-- 支持鼠标和触摸操作
-- 考虑高DPI屏幕的显示效果
-- 支持键盘快捷键操作
-
-## 扩展建议
-
-1. **新页面**：根据功能需求添加新的页面组件
-2. **页面路由**：考虑实现简单的页面路由机制
-3. **状态共享**：页面间状态共享和数据同步
-4. **性能优化**：优化页面加载速度和内存使用
-
-## 与其他模块的关系
-
-- **组件模块**：使用通用组件构建页面界面
-- **API 模块**：调用 API 获取数据和执行操作
-- **工具模块**：使用工具函数处理页面逻辑
-- **实体模块**：使用类型定义确保数据一致性
+- 显示版本号：`import.meta.env.VITE_APP_VERSION`（构建时由 `vite.config.ts` 注入为 `V<package.version>`）
+- 「测试VNC连接」：
+  1. `checkVncInstalled()` 确认本机 RealVNC Viewer 与 native host 可用；未安装时提示「未检测到 RealVNC Viewer…」
+  2. `connectVnc({ ip: 'localhost', port: 5900 })` 尝试调起 Viewer
+  3. 按成功/失败展示状态文案
+- 样式为深色小窗口（宽 200px），包含 `vnc-status` 成功/失败配色。

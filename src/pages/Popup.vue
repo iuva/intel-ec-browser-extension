@@ -1,17 +1,38 @@
 <script lang="ts" setup>
-import { connectVnc } from '/@/utils/vnc'
+import { ref } from 'vue'
+import { checkVncInstalled, connectVnc } from '/@/utils/vnc'
 
 console.log("Hello from the popup!");
 const appVersion = import.meta.env.VITE_APP_VERSION;
 
+/** 检测/测试结果提示；vncOk 为 null 表示尚未操作 */
+const vncOk = ref<boolean | null>(null)
+const vncStatus = ref('')
+
 // 测试VNC连接
 const testVncConnection = async () => {
   console.log('Testing VNC connection...')
+  vncOk.value = null
+  vncStatus.value = '正在检测 RealVNC Viewer…'
+
+  // 经 native host 确认本机已安装 Viewer，未安装时直接给出提示
+  const availability = await checkVncInstalled()
+  if (!availability.available) {
+    vncOk.value = false
+    vncStatus.value = availability.reason === 'viewer-not-found'
+      ? '未检测到 RealVNC Viewer，请先安装后再试'
+      : 'RealVNC 本地组件未就绪，请重新运行安装脚本后再试'
+    return
+  }
+
+  vncStatus.value = 'RealVNC 已安装，正在测试连接…'
   try {
     await connectVnc({ ip: 'localhost', port: 5900 })
-    console.log('VNC connection test succeeded')
+    vncOk.value = true
+    vncStatus.value = 'VNC 连接测试成功'
   } catch (error) {
-    console.error('VNC connection test failed:', error)
+    vncOk.value = false
+    vncStatus.value = `VNC 连接测试失败：${error instanceof Error ? error.message : String(error)}`
   }
 }
 </script>
@@ -31,6 +52,13 @@ const testVncConnection = async () => {
         🔗 测试VNC连接
       </div>
     </div>
+
+    <!-- 检测/连接结果提示 -->
+    <p
+      v-if="vncStatus"
+      class="vnc-status"
+      :class="{ 'is-error': vncOk === false, 'is-ok': vncOk === true }"
+    >{{ vncStatus }}</p>
   </div>
 </template>
 
@@ -71,6 +99,25 @@ p {
   color: white;
   opacity: 0.7;
   margin: 0;
+}
+
+/* 检测/连接结果提示 */
+.vnc-status {
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  word-break: break-word;
+}
+
+.vnc-status.is-error {
+  color: #ff8a8a;
+  opacity: 1;
+}
+
+.vnc-status.is-ok {
+  color: #7bd88f;
+  opacity: 1;
 }
 
 code {

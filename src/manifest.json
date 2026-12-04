@@ -34,7 +34,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://hsdes.intel.com/*", "*://hsdes-pre.intel.com/*", "<all_urls>"],
+      "matches": ["*://hsdes.intel.com/*", "*://hsdes-pre.intel.com/*"],
       "js": ["src/content.ts"],
       "all_frames": true
     }
@@ -44,7 +44,7 @@
     "storage",
     "nativeMessaging"
   ],
-  "host_permissions": [  
+  "host_permissions": [
     "https://hsdes.intel.com/*",
     "https://hsdes-pre.intel.com/*"
   ]

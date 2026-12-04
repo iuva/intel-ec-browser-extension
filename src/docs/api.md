@@ -1,82 +1,92 @@
-# API 接口模块说明
+# API 接口模块
 
-## 目录功能概述
+`src/api/` 封装与后端/HSDES 的交互。所有请求都经 `utils/http.ts` 的 `proxyFetch` 发往 background，再由 background 执行实际 `fetch`（`credentials`、`headers`、`body` 原样透传），因此内容脚本中无需处理 CORS。
 
-`api/` 目录包含了浏览器扩展与后端服务通信的所有 API 接口定义，提供统一的 HTTP 请求封装和错误处理机制。
+相对路径会与 `VITE_BASE_URL`（如 `http://shfivbob_pc:8000/api/v1`）拼接；绝对 `http(s)://` 地址不拼接。
 
-## 文件说明
+## auth.ts
 
-### 🔐 auth.ts
-**认证授权 API**
+| 方法 | 请求 | 说明 |
+|------|------|------|
+| `getUserInfo()` | `GET https://hsdes.intel.com/rest/user?expand=personal` | 携带 cookie，获取 HSDES 用户信息；组合根取 `original_user` 传给 `userAuth` |
+| `userAuth(userId: string)` | `POST https://plan.xcopilot.intel.com/api/v1/auth/login`，body `{ idsid: userId }` | 换取业务用户信息，返回 `user.full_name` / `user.email` |
 
-**功能描述：**
-- 处理用户登录、注册、注销等认证相关操作
-- 管理用户会话和令牌刷新
-- 提供权限验证功能
+## host.ts
 
-**主要接口：**
-- `login(username, password)` - 用户登录
-- `logout()` - 用户注销
-- `refreshToken()` - 刷新访问令牌
-- `checkAuth()` - 检查认证状态
-
-**使用示例：**
-```typescript
-import { login } from '../api/auth';
-
-// 用户登录
-const result = await login('username', 'password');
-if (result.success) {
-    console.log('登录成功');
+```ts
+const urls = {
+  available: '/host/hosts/available',   // 可用 HOST 列表（Let's Test）
+  retry:     '/host/hosts/retry-vnc',   // 待恢复 HOST 列表（My HOST）
+  release:   '/host/hosts/release',     // 释放 HOST
+  connect:   '/host/hosts/vnc/connect', // 连接信息（hostInfo / reportConnect 均指向此地址）
+  report:    '/host/hosts/vnc/report',  // 已声明，当前代码未使用
+  stats:     '/host/hosts/stats',       // HOST 状态统计
 }
 ```
 
-### 🖥️ host.ts
-**主机管理 API**
+### 方法
 
-**功能描述：**
-- 管理 VNC 主机信息的增删改查操作
-- 处理主机连接状态监控
-- 提供主机分组和搜索功能
+| 方法 | 路径 | 入参 | 返回 |
+|------|------|------|------|
+| `getAvailableList(data)` | `POST /host/hosts/available` | `AvailableHostQuery`（`page_size` 默认 50） | `AvailableHostPage` |
+| `getRetryList(data)` | `POST /host/hosts/retry-vnc` | `RetryHostQuery`（`page_size` 默认 50，`cursor` 默认 `null`） | `HostListPage<OccupiedHostVO>` |
+| `releaseHost(data)` | `POST /host/hosts/release` | `{ user_id, host_list: [host_id] }` | 原样响应 |
+| `hostInfo(data)` | `POST /host/hosts/vnc/connect` | 连接参数 | 原样响应 |
+| `reportConnect(data)` | `POST /host/hosts/vnc/connect` | `tcId` 存在时 `{ id, user_id, tc_id, cycle_name, user_name }`，否则 `{ id }` | 原样响应（`data.{ip,port,password,username}`） |
+| `fetchHostStats(data)` | `POST /host/hosts/stats` | `{ tc_id, cycle_name, user_name }` | `HostStatsPage` |
 
-**主要接口：**
-- `getHostList()` - 获取主机列表
-- `addHost(hostInfo)` - 添加主机
-- `updateHost(id, hostInfo)` - 更新主机信息
-- `deleteHost(id)` - 删除主机
-- `connectHost(hostInfo)` - 连接主机
+### 数据类型
 
-**使用示例：**
-```typescript
-import { getHostList, connectHost } from '../api/host';
+```ts
+interface HostListPage<T> {
+  code: number
+  data: {
+    hosts: T[]
+    total: number
+    has_next: boolean
+    /** 上一页最后一个 host_id；首屏/末页为 null */
+    last_id?: string | null
+  }
+}
 
-// 获取主机列表
-const hosts = await getHostList();
+interface AvailableHostVO {
+  host_id: string
+  host_rec_id?: string
+  user_name: string
+  host_name: string
+  status: 'Free' | 'Occupied' | 'Running' | 'Offline'
+  occupier?: string      // Used By
+  occupy_time?: string   // Used Time
+  occupy_duration?: string // Occupy Dur
+}
 
-// 连接主机
-await connectHost({
-    host: '192.168.1.100',
-    port: 5900,
-    username: 'admin',
-    password: 'password'
-});
+interface OccupiedHostVO {
+  host_id: string
+  host_rec_id?: string
+  tc_id: string
+  host_name: string
+  user_name: string
+  status: 'Occupied' | 'Running'
+  last_time?: string
+  occupy_time?: string
+  occupier?: string      // Occupy Dur（字段名沿用接口原始定义）
+}
+
+interface AvailableHostPage extends HostListPage<AvailableHostVO> {
+  stats: HostStatusStats
+}
+
+interface HostStatsPage {
+  code: number
+  data: { total: number; free: number; occupied: number; running: number; offline: number }
+}
 ```
 
-## API 设计原则
+- 列表分页使用 `last_id`（请求时为上一页最后一个 `host_id`），响应 `has_next` 表示是否还有下一页。
+- 状态统计接口返回 snake_case（`free/occupied/running/offline`），页签内映射为 `HostStatusStats`（`Free/Occupied/Running/Offline`）。
+- 错误提示中出现的 `/api/v1/...` 是 `VITE_BASE_URL` 已包含的前缀，便于定位实际请求地址。
 
-1. **统一错误处理**：所有 API 调用都包含标准的错误处理机制
-2. **类型安全**：使用 TypeScript 接口定义请求和响应类型
-3. **异步处理**：所有 API 都返回 Promise，支持 async/await
-4. **请求拦截**：支持请求拦截器，用于添加认证头等信息
+## 相关代码
 
-## 依赖关系
-
-- 依赖于 `utils/http.ts` 提供的 HTTP 请求封装
-- 与 `entity/main.ts` 中的数据类型定义配合使用
-- 被 `components/` 目录中的 Vue 组件调用
-
-## 扩展建议
-
-1. 可以添加 API 缓存机制，减少重复请求
-2. 支持请求重试机制，提高网络稳定性
-3. 添加 API 调用统计和监控功能
+- 请求封装：[utils/http.ts](utils.md)
+- 页签调用入口：[components.md](components.md)（`PanelApi`）

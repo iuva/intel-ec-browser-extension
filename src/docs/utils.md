@@ -1,148 +1,80 @@
-# 工具函数模块说明
+# 工具函数模块
 
-## 目录功能概述
+`src/utils/` 提供请求、通知、模态框、TC_ID 监听与 VNC 调用能力。
 
-`utils/` 目录包含了浏览器扩展中使用的所有通用工具函数和工具类，提供可复用的功能模块。
+## http.ts
 
-## 文件说明
+基于 Fetch 的封装 + 跨域代理。
 
-### 🌐 http.ts
-**HTTP 请求工具**
+### proxyFetch（业务实际使用）
 
-**功能描述：**
-- 基于 Fetch API 封装的 HTTP 客户端
-- 提供统一的请求/响应拦截器
-- 支持跨域请求代理
-- 自动处理错误和重试机制
-
-**主要功能：**
-- `proxyFetch(url, options)` - 跨域请求代理
-- `addRequestInterceptor(interceptor)` - 添加请求拦截器
-- `addResponseInterceptor(interceptor)` - 添加响应拦截器
-- `setBaseURL(url)` - 设置基础 URL
-
-**使用示例：**
-```typescript
-import http from './utils/http';
-
-// 基本 GET 请求
-const data = await http.get('/api/hosts');
-
-// 带参数的 POST 请求
-const result = await http.post('/api/login', {
-  username: 'admin',
-  password: '123456'
-});
-
-// 添加认证拦截器
-http.addRequestInterceptor(config => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+```ts
+proxyFetch<T>(url, options): Promise<T>
 ```
 
-### 📢 notification.ts
-**通知工具类**
+- 用 `buildURL(url, defaultConfig.baseURL, options.params)` 拼接地址：相对路径会加上 `VITE_BASE_URL`（回退 `BASE_URL`）；绝对地址原样使用。
+- 通过 `browser.runtime.sendMessage({ type: 'apiRequest', url, method, headers, credentials, body })` 交给 background 执行 `fetch`。
+- `credentials` 默认 `'omit'`；成功返回 background 回传的 `res.data`，失败 reject `res.error`。
+- `api/auth.ts`、`api/host.ts` 均基于此方法，因此接口类型可直接由泛型指定。
 
-**功能描述：**
-- 提供全局消息通知功能
-- 支持多种通知类型（信息、成功、警告、错误）
-- 响应式设计，适配不同屏幕尺寸
-- 支持自定义样式和交互
+### 其他导出
 
-**通知类型：**
-- `NotificationType.INFO` - 信息通知
-- `NotificationType.SUCCESS` - 成功通知
-- `NotificationType.WARNING` - 警告通知
-- `NotificationType.ERROR` - 错误通知
+- `get / post / put / patch / del`：标准 fetch 封装（含 30s 默认超时、拦截器），当前业务代码未使用。
+- `addRequestInterceptor / addResponseInterceptor / addResponseErrorInterceptor`、`setDefaults`。
+- `HttpResponse<T>`、`HttpError`、`RequestConfig` 类型。
 
-**主要方法：**
-- `notify(message, config)` - 通用通知方法
-- `info(message, config)` - 信息通知
-- `success(message, config)` - 成功通知
-- `warning(message, config)` - 警告通知
-- `error(message, config)` - 错误通知
-- `clearAll()` - 清除所有通知
+## notification.ts
 
-**使用示例：**
-```typescript
-import { info, success, error } from './utils/notification';
+全局通知单例（顶部居中、vh 尺寸、默认 3000ms 自动关闭）。
 
-// 显示成功通知
-success('操作成功完成！');
+```ts
+import { notify, info, success, warning, error, clearAll } from '/@/utils/notification'
 
-// 显示错误通知（5秒后自动关闭）
-error('连接失败，请检查网络', { duration: 5000 });
-
-// 自定义通知
-notify('自定义消息', {
-  type: NotificationType.WARNING,
-  duration: 3000,
-  showClose: true,
-  onClick: () => console.log('通知被点击')
-});
+success('VNC connection successful')
+error('VNC connection failed', { duration: 5000 })
 ```
 
-### 🪟 modal.ts
-**模态框工具**
+- `NotificationType`：`INFO / SUCCESS / WARNING / ERROR`
+- `NotificationConfig`：`type`、`duration`（`0` 表示不自动关闭）、`showClose`、`onClick`
+- 容器 `z-index: 9999`，单例在首次使用时初始化 DOM。
 
-**功能描述：**
-- 提供模态框显示和管理功能
-- 支持多种模态框类型（确认、提示、表单等）
-- 提供动画效果和键盘交互支持
+## modal.ts
 
-**主要功能：**
-- `showModal(options)` - 显示模态框
-- `confirm(message, options)` - 确认对话框
-- `alert(message, options)` - 提示对话框
-- `prompt(message, options)` - 输入对话框
-- `closeModal(id)` - 关闭指定模态框
-- `closeAllModals()` - 关闭所有模态框
+函数式模态框，直接操作 DOM，不依赖组件挂载。
 
-**使用示例：**
-```typescript
-import { confirm, prompt } from './utils/modal';
+- `showModal(options): Promise<boolean>`：`title`、`msg`、`showConfirm`、`confirmText`、`onConfirm`、`showCancel`、`cancelText`、`onCancel`、`maskClosable`
+- `confirm(msg, title?)`：确认框，返回 `Promise<boolean>`
+- `alert(msg, title?)`：提示框，返回 `Promise<void>`
+- 遮挡层 `z-index: 1000000`，动画与按钮样式内联注入。
 
-// 确认对话框
-const confirmed = await confirm('确定要删除这个主机吗？');
-if (confirmed) {
-  // 执行删除操作
-}
+## tc.ts
 
-// 输入对话框
-const username = await prompt('请输入用户名：', {
-  placeholder: '用户名',
-  validator: (value) => value.length >= 3
-});
-```
+TC（Test Case）页面工具，逻辑来源于旧版 `components/main.vue`。
 
-## 工具设计原则
+- `isTC()`：`location.pathname === '/appstore/phoenix/execution'`
+- `getTCID()`：仅在存在 `button.selected-check` 时解析；遍历 `.record-hierarchy-container`，用 `/[TC ID\s*([^\]]*)/` 提取第一个非空 ID；无选中或解析不到返回 `null`
+- `getCycle()`：读取 URL 的 `cycle` 参数
+- `watchTCID(callback, immediate = true)`：
+  - 首次（`immediate`）立即回调一次当前结果（含 `null`）
+  - 在 `document` 上观察 `childList + subtree + attributes`（`attributeOldValue`，过滤 `class / data-route / href`）
+  - 仅当变化涉及 record 容器或选中态（含取消选中）时，100ms 去抖后重新解析
+  - 非 TC 页面统一回调 `null`；返回取消监听函数（断开 observer、清理定时器）
 
-1. **单一职责**：每个工具函数只负责一个特定功能
-2. **易于使用**：提供简洁的 API 接口
-3. **类型安全**：完整的 TypeScript 类型定义
-4. **错误处理**：完善的错误处理机制
-5. **性能优化**：避免不必要的性能开销
+## vnc.ts
 
-## 扩展建议
+RealVNC 调用的消息封装。
 
-1. **缓存工具**：添加本地存储和缓存管理工具
-2. **日期工具**：提供日期格式化和计算功能
-3. **验证工具**：添加数据验证和表单验证工具
-4. **加密工具**：提供简单的加密解密功能
-
-## 最佳实践
-
-1. 新工具函数应先在此目录中创建
-2. 复杂工具应拆分为多个小函数
-3. 工具函数应包含完整的单元测试
-4. 定期审查工具函数，移除不再使用的代码
+- 常量：`VNC_CONNECT = 'vncConnect'`、`VNC_CHECK = 'vncCheck'`
+- `checkVncInstalled(): Promise<VncAvailability>`
+  - 调用 background → native host `check_vnc`
+  - 返回 `{ available: true, vncPath }`，或 `{ available: false, reason: 'viewer-not-found' | 'native-host-unavailable' }`；不抛异常
+- `connectVnc(data): Promise<void>`
+  - `data.ip` 缺失时抛出 `No VNC connection info returned`
+  - 发送 `{ type: 'vncConnect', hostInfo: { host: ip, port, password, username } }`
+  - background 返回 `success !== true` 时抛出 `error` 文案
 
 ## 依赖关系
 
-- **独立运行**：工具函数应尽量独立，减少外部依赖
-- **浏览器 API**：合理使用浏览器原生 API
-- **第三方库**：谨慎引入第三方依赖，避免包体积过大
+- `http.ts` 依赖 background 的消息处理；`vnc.ts` 依赖 native host。
+- `notification.ts`、`modal.ts` 为独立 DOM 工具，可在任意上下文调用。
+- `tc.ts` 仅依赖浏览器 DOM 与 `location`。

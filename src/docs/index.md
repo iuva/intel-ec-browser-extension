@@ -1,88 +1,48 @@
-# CPU 测试浏览器扩展 - 源代码文档索引
+# 源代码文档索引
 
-## 📚 文档目录
+## 文档目录
 
-### 总体说明
-- [README.md](README.md) - 源代码目录整体结构说明
+- [README.md](README.md) - `src` 目录结构与运行链路
+- [api.md](api.md) - 接口封装（auth / host）
+- [components.md](components.md) - 组件（悬浮按钮 / Copilot 面板 / 页签）
+- [entity.md](entity.md) - 类型定义分布（`entity/` 目录已移除）
+- [utils.md](utils.md) - 工具函数（http / notification / modal / tc / vnc）
+- [pages.md](pages.md) - 页面组件（Main / Popup）
+- [important-files.md](important-files.md) - 根级文件（background / content / manifest / popup）
 
-### 模块详细说明
-- [api.md](api.md) - API 接口模块说明
-- [components.md](components.md) - 组件模块说明
-- [entity.md](entity.md) - 数据实体模块说明
-- [utils.md](utils.md) - 工具函数模块说明
-- [pages.md](pages.md) - 页面模块说明
-- [important-files.md](important-files.md) - 重要文件说明
-
-## 🏗️ 架构概览
-
-### 模块关系图
+## 架构概览
 
 ```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   background.ts  │◄───│   content.ts    │◄───│   components/   │
-│   (后台脚本)     │    │   (内容脚本)    │    │   (Vue组件)     │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-         │                       │                       │
-         ▼                       ▼                       ▼
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│     api/        │    │   entity/       │    │    utils/       │
-│   (API接口)     │    │   (数据实体)    │    │   (工具函数)    │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
+┌──────────────────────────── 内容脚本（HSDES 页面） ────────────────────────────┐
+│ content.ts                                                                     │
+│   └─ pages/Main.vue（组合根）                                                   │
+│        ├─ utils/tc.ts  watchTCID ──► tcId                                      │
+│        ├─ components/floatButton.vue（拖拽 / 吸附 / tooltip）                    │
+│        └─ components/copilot/index.vue                                         │
+│             ├─ tabHost.vue    ── PanelApi.fetchOccupiedHosts / releaseHost     │
+│             ├─ tabTest.vue    ── PanelApi.fetchAvailableHosts / fetchHostStats │
+│             ├─ tabQuery.vue   （页签隐藏，演示状态机）                            │
+│             └─ context.ts     ── PanelApi / PanelVisibilityApi                 │
+└───────────────────────────────┬───────────────────────────────────────────────┘
+                                │ browser.runtime.sendMessage
+                                ▼
+┌──────────────────────────── 后台 background.ts ────────────────────────────────┐
+│ apiRequest（跨域 fetch 代理） │ getToggleShortcut │ vncConnect │ vncCheck       │
+└───────────────────────────────┬───────────────────────────────────────────────┘
+                                │ connectNative('com.realvnc.vncviewer')
+                                ▼
+                    native-host（realvnc_launcher.py → RealVNC Viewer）
 ```
 
-### 数据流向
+## 数据流
 
-1. **用户操作** → 组件 → 内容脚本 → 后台脚本 → API 调用
-2. **API 响应** → 后台脚本 → 内容脚本 → 组件 → 界面更新
-3. **VNC 连接** → 组件 → 内容脚本 → 后台脚本 → 原生消息 → RealVNC
+1. 用户操作 → 页签组件 → `PanelApi` → `api/host.ts` → `proxyFetch` → background → 后端。
+2. 后端响应 → background → `proxyFetch` → 页签状态更新。
+3. 连接 HOST：`reportConnect` 取连接信息 → `utils/vnc.ts` → background → native host → RealVNC Viewer。
+4. TC_ID 变化：`utils/tc.ts` 的 MutationObserver → `Main.vue` → Copilot props → Let's Test 重新加载。
 
-## 🔧 开发指南
+## 维护约定
 
-### 快速开始
-1. 阅读 [README.md](README.md) 了解整体结构
-2. 查看 [important-files.md](important-files.md) 理解核心文件
-3. 根据功能需求阅读相应模块文档
-
-### 代码规范
-- 使用 TypeScript 确保类型安全
-- 遵循模块化设计原则
-- 保持代码注释的完整性
-- 定期进行代码审查
-
-### 扩展开发
-- 新功能应在相应模块中添加
-- 修改核心文件需谨慎，考虑兼容性
-- 添加新模块时应更新本文档
-- 保持文档与代码同步更新
-
-## 📖 文档维护
-
-### 更新频率
-- 每次重大功能变更后更新相关文档
-- 每月进行一次文档完整性检查
-- 新开发者加入时更新入门指南
-
-### 贡献指南
-1. 修改代码时同步更新相关文档
-2. 新增功能时创建对应的文档
-3. 发现文档问题及时修正
-4. 保持文档风格的一致性
-
-## 🔗 相关资源
-
-- **项目主页**：项目根目录 README.md
-- **构建配置**：vite.config.ts 配置文件
-- **依赖管理**：package.json 文件
-- **测试文档**：tests/ 目录（如有）
-
-## 📞 技术支持
-
-如有文档相关问题或建议，请联系：
-- 项目维护者
-- 开发团队
-- 通过项目 Issue 系统反馈
-
----
-
-*文档最后更新：2026年1月13日*  
-*维护者：Context7-代码助手*
+- 文档与代码同步更新；接口字段以 `src/api/host.ts` 类型为准。
+- 组件能力通过 `InjectionKey` 暴露，见 [components.md](components.md)。
+- 历史实施方案记录位于仓库 `.trae/documents/`，属于过程文档，不代表当前代码状态；以本目录文档与代码为准。

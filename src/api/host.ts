@@ -76,13 +76,14 @@ export interface OccupiedHostVO {
     host_rec_id?: string
     tc_id: string
     host_name: string
+    user_name: string
     status: 'Occupied' | 'Running'
     /** Last Time */
     last_time?: string
     /** Used Time */
     occupy_time?: string
     /** Occupy Dur */
-    occupy_duration?: string
+    occupier?: string
 }
 
 export interface AvailableHostPage extends HostListPage<AvailableHostVO> {
@@ -97,6 +98,10 @@ export interface AvailableHostQuery {
     page_size?: number
     /** 分页游标：上一页最后一个 host_id；首屏不传 */
     last_id?: string
+    /** HOST 名称搜索（模糊匹配）；不传表示不过滤 */
+    hostname?: string
+    /** HOST 状态过滤；不传表示全部 */
+    status?: AvailableHostVO['status']
 }
 
 export interface RetryHostQuery {
